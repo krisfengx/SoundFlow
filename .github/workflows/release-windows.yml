@@ -306,7 +306,9 @@ jobs:
           Copy-Item "python-runtime" "$stage/python-runtime" -Recurse
           Copy-Item "release/bin" "$stage/bin" -Recurse
           New-Item -ItemType Directory -Force -Path "$stage/vendor" | Out-Null
-          Copy-Item "release/lyrics-payload/vendor/163MusicLyrics" "$stage/vendor/163MusicLyrics" -Recurse
+          $payloadDir = Get-ChildItem "release/lyrics-payload" -Directory -Recurse -Filter "163MusicLyrics" | Select-Object -First 1
+          if (-not $payloadDir) { throw "Lyrics payload is missing from the downloaded artifact" }
+          Copy-Item $payloadDir.FullName "$stage/vendor/163MusicLyrics" -Recurse
           ./scripts/stage-plugin-sdk.ps1 -StagePath $stage
           ./scripts/prepare-python-runtime.ps1 -RewriteRuntimeEnvConfigs -RuntimeEnvsDir "$stage/python-runtime/runtime-envs" -RuntimeDir "$stage/python-runtime"
           @"
@@ -496,7 +498,9 @@ jobs:
           Copy-Item "python-runtime" "$stage/python-runtime" -Recurse
           Copy-Item "release/bin" "$stage/bin" -Recurse
           New-Item -ItemType Directory -Force -Path "$stage/vendor" | Out-Null
-          Copy-Item "release/lyrics-payload/vendor/163MusicLyrics" "$stage/vendor/163MusicLyrics" -Recurse
+          $payloadDir = Get-ChildItem "release/lyrics-payload" -Directory -Recurse -Filter "163MusicLyrics" | Select-Object -First 1
+          if (-not $payloadDir) { throw "Lyrics payload is missing from the downloaded artifact" }
+          Copy-Item $payloadDir.FullName "$stage/vendor/163MusicLyrics" -Recurse
           ./scripts/stage-plugin-sdk.ps1 -StagePath $stage
            ./scripts/prepare-python-runtime.ps1 -RewriteRuntimeEnvConfigs -RuntimeEnvsDir "$stage/python-runtime/runtime-envs" -RuntimeDir "$stage/python-runtime"
           @"
@@ -660,7 +664,9 @@ jobs:
           Copy-Item "python-runtime" "$stage/python-runtime" -Recurse
           Copy-Item "release/bin" "$stage/bin" -Recurse
           New-Item -ItemType Directory -Force -Path "$stage/vendor" | Out-Null
-          Copy-Item "release/lyrics-payload/vendor/163MusicLyrics" "$stage/vendor/163MusicLyrics" -Recurse
+          $payloadDir = Get-ChildItem "release/lyrics-payload" -Directory -Recurse -Filter "163MusicLyrics" | Select-Object -First 1
+          if (-not $payloadDir) { throw "Lyrics payload is missing from the downloaded artifact" }
+          Copy-Item $payloadDir.FullName "$stage/vendor/163MusicLyrics" -Recurse
           ./scripts/stage-plugin-sdk.ps1 -StagePath $stage
           @"
           SoundFlow ${{ steps.meta.outputs.version }} Windows x64 Online
@@ -836,7 +842,9 @@ jobs:
           Copy-Item "python-runtime" "$stage/python-runtime" -Recurse
           Copy-Item "release/bin" "$stage/bin" -Recurse
           New-Item -ItemType Directory -Force -Path "$stage/vendor" | Out-Null
-          Copy-Item "release/lyrics-payload/vendor/163MusicLyrics" "$stage/vendor/163MusicLyrics" -Recurse
+          $payloadDir = Get-ChildItem "release/lyrics-payload" -Directory -Recurse -Filter "163MusicLyrics" | Select-Object -First 1
+          if (-not $payloadDir) { throw "Lyrics payload is missing from the downloaded artifact" }
+          Copy-Item $payloadDir.FullName "$stage/vendor/163MusicLyrics" -Recurse
           ./scripts/stage-plugin-sdk.ps1 -StagePath $stage
           ./scripts/prepare-python-runtime.ps1 -RewriteRuntimeEnvConfigs -RuntimeEnvsDir "$stage/python-runtime/runtime-envs" -RuntimeDir "$stage/python-runtime"
           if (Test-Path "$stage\python-runtime\runtime-envs\rocm\Scripts\offload-arch.exe") { throw "Staged ROCm offload-arch launcher still embeds the build Python path" }

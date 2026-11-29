@@ -310,8 +310,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ls lyrics-payload/win/vendor/lyrics-public/
-          cp lyrics-payload/win/vendor/lyrics-public/* release-public/
+          public_dir=$(find lyrics-payload/win -type d -name lyrics-public | head -n 1)
+          if [ -z "$public_dir" ]; then
+            echo "Lyrics payload public assets are missing from the artifact" >&2
+            exit 1
+          fi
+          ls "$public_dir"
+          cp "$public_dir"/* release-public/
           ls -l release-public/MusicLyricApp-win-x64.exe
       - name: Stage artifacts for mirror uploads
         id: stage_mirrors
