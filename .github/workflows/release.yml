@@ -43,9 +43,6 @@ on:
       rocm_preview_candidate:
         default: false
         type: boolean
-  push:
-    tags:
-      - "v*"
 
 permissions:
   contents: read
@@ -205,6 +202,12 @@ jobs:
           path: artifacts
           merge-multiple: true
           pattern: SoundFlow-${{ steps.release_meta.outputs.version }}-windows-x64-*-setup
+      - name: Download Windows lyrics app payload
+        if: needs.windows.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-lyrics-payload
+          path: lyrics-payload/win
       - name: Download Windows ROCm runtime assets
         if: needs.windows.result == 'success'
         uses: actions/download-artifact@v4
@@ -299,6 +302,17 @@ jobs:
           echo "body_path=$RELEASE_NOTES_OUTPUT" >> "$GITHUB_OUTPUT"
       - name: Select public packages and generate their checksums
         run: python3 scripts/release-assets.py public artifacts release-public --version "$RELEASE_VERSION"
+      # The lyrics payload is an optional component: its executable ships inside the
+      # Windows packages and is also published on its own, so it can be updated
+      # without a full application release. It keeps its own .sha256 instead of
+      # joining SHA256SUMS, which covers the packages only.
+      - name: Add lyrics app payload to public assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls lyrics-payload/win/vendor/lyrics-public/
+          cp lyrics-payload/win/vendor/lyrics-public/* release-public/
+          ls -l release-public/MusicLyricApp-win-x64.exe
       - name: Stage artifacts for mirror uploads
         id: stage_mirrors
         if: ${{ env.HF_TOKEN != '' || env.MODELSCOPE_API_TOKEN != '' }}

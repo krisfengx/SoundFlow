@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@10.33.2",
-  "engines": { "node": ">=22 <23" },
+  "engines": {
+    "node": ">=22 <23"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,6 +18,10 @@
     "preview": "vite preview",
     "tauri": "node scripts/tauri.mjs",
     "plugins:prepare": "node scripts/dev-env.mjs python -- -X utf8 scripts/prepare-preinstalled-plugins.py",
+    "lyrics:app": "node scripts/build-lyrics-app.mjs",
+    "lyrics:sync": "node scripts/build-lyrics-app.mjs --sync",
+    "lyrics:from-release": "node scripts/build-lyrics-app.mjs --from-release",
+    "lyrics:build": "node scripts/build-lyrics-app.mjs && node scripts/tauri.mjs build --config src-tauri/tauri.lyrics.conf.json",
     "tauri:preview": "node scripts/tauri.mjs dev --config src-tauri/tauri.preview.conf.json",
     "vst:dev": "node scripts/vst-lab.mjs dev",
     "vst:build": "node scripts/vst-lab.mjs build",

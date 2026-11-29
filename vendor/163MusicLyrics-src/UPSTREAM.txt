@@ -1,0 +1,20 @@
+Source: https://github.com/jitwxs/163MusicLyrics
+Commit: 883e3c2507d4fa8144e531a7e9f8df7636bf53d0
+Synced: 2026-11-29
+License: Apache-2.0 (upstream LICENSE is included next to this file)
+
+Scope: cross-platform/MusicLyricApp only. archive-winform/, MusicLyricApp.Tests/
+and prototype/ are not vendored; they stay available in the upstream repository.
+
+Local adaptations: none in the vendored tree itself — patches/ holds them. The
+integration relies on one upstream feature: MUSICLYRICAPP_DATA_DIR (upstream
+master) lets the desktop app keep settings, search cache and logs inside the data
+root passed in by the host, instead of %APPDATA%.
+
+Platform: win-x64 only. The module ships with the Windows packages; another
+platform would need its own runtime identifier, package step and lookup entry.
+
+Updating (single commit, review the diff, then rebuild):
+  pnpm lyrics:sync     # re-download upstream HEAD, replay patches/, refresh this file
+  pnpm lyrics:app      # rebuild vendor/163MusicLyrics/win-x64/
+  pnpm lyrics:build    # package the installer

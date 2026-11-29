@@ -84,6 +84,33 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+  windows-lyrics-payload:
+    name: Build lyrics app payload
+    # workflow_call only: runs when someone dispatches "Release Packages", never on
+    # push, pull request or a tag. Nothing here adds automatic CI traffic.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # Builds the vendored 163MusicLyrics source with a project-local .NET SDK. The
+      # same binary is staged into every portable package and published as its own
+      # release asset, so the lyrics module works without a local build.
+      - name: Build payload from vendored source
+        run: node scripts/build-lyrics-app.mjs --force --public
+      - name: Upload payload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-lyrics-payload
+          if-no-files-found: error
+          path: |
+            vendor/163MusicLyrics/win-x64/MusicLyricApp.exe
+            vendor/163MusicLyrics/win-x64/NLog.config
+            vendor/lyrics-public/MusicLyricApp-win-x64.exe
+            vendor/lyrics-public/MusicLyricApp-win-x64.exe.sha256
+
   windows-rocm-runtime-assets:
     name: Resolve shared ROCm binary lock and HIP detector
     runs-on: windows-latest
@@ -194,7 +221,7 @@ jobs:
     name: Windows x64 CUDA prepare
     runs-on: windows-latest
     timeout-minutes: 180
-    needs: [windows-rocm-runtime-assets, windows-bundled-tools]
+    needs: [windows-rocm-runtime-assets, windows-bundled-tools, windows-lyrics-payload]
     outputs:
       version: ${{ steps.meta.outputs.version }}
       stage_name: ${{ steps.meta.outputs.stage_name }}
@@ -261,6 +288,11 @@ jobs:
         with:
           name: windows-bundled-tools
           path: release/bin
+      - name: Download lyrics app payload
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-lyrics-payload
+          path: release/lyrics-payload
 
       - name: Stage portable directory
         shell: pwsh
@@ -273,6 +305,8 @@ jobs:
           Copy-Item "python" "$stage/python" -Recurse
           Copy-Item "python-runtime" "$stage/python-runtime" -Recurse
           Copy-Item "release/bin" "$stage/bin" -Recurse
+          New-Item -ItemType Directory -Force -Path "$stage/vendor" | Out-Null
+          Copy-Item "release/lyrics-payload/vendor/163MusicLyrics" "$stage/vendor/163MusicLyrics" -Recurse
           ./scripts/stage-plugin-sdk.ps1 -StagePath $stage
           ./scripts/prepare-python-runtime.ps1 -RewriteRuntimeEnvConfigs -RuntimeEnvsDir "$stage/python-runtime/runtime-envs" -RuntimeDir "$stage/python-runtime"
           @"
@@ -377,7 +411,7 @@ jobs:
     name: Windows x64 CPU prepare
     runs-on: windows-latest
     timeout-minutes: 180
-    needs: [windows-rocm-runtime-assets, windows-bundled-tools]
+    needs: [windows-rocm-runtime-assets, windows-bundled-tools, windows-lyrics-payload]
     outputs:
       version: ${{ steps.meta.outputs.version }}
       stage_name: ${{ steps.meta.outputs.stage_name }}
@@ -444,6 +478,11 @@ jobs:
         with:
           name: windows-bundled-tools
           path: release/bin
+      - name: Download lyrics app payload
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-lyrics-payload
+          path: release/lyrics-payload
 
       - name: Stage portable directory
         shell: pwsh
@@ -456,6 +495,8 @@ jobs:
           Copy-Item "python" "$stage/python" -Recurse
           Copy-Item "python-runtime" "$stage/python-runtime" -Recurse
           Copy-Item "release/bin" "$stage/bin" -Recurse
+          New-Item -ItemType Directory -Force -Path "$stage/vendor" | Out-Null
+          Copy-Item "release/lyrics-payload/vendor/163MusicLyrics" "$stage/vendor/163MusicLyrics" -Recurse
           ./scripts/stage-plugin-sdk.ps1 -StagePath $stage
            ./scripts/prepare-python-runtime.ps1 -RewriteRuntimeEnvConfigs -RuntimeEnvsDir "$stage/python-runtime/runtime-envs" -RuntimeDir "$stage/python-runtime"
           @"
@@ -552,7 +593,7 @@ jobs:
     name: Windows x64 online runtime prepare
     runs-on: windows-latest
     timeout-minutes: 180
-    needs: [windows-rocm-runtime-assets, windows-bundled-tools]
+    needs: [windows-rocm-runtime-assets, windows-bundled-tools, windows-lyrics-payload]
     outputs:
       version: ${{ steps.meta.outputs.version }}
       stage_name: ${{ steps.meta.outputs.stage_name }}
@@ -603,6 +644,11 @@ jobs:
         with:
           name: windows-bundled-tools
           path: release/bin
+      - name: Download lyrics app payload
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-lyrics-payload
+          path: release/lyrics-payload
 
       - name: Stage online portable directory
         shell: pwsh
@@ -613,6 +659,8 @@ jobs:
           Copy-Item "python" "$stage/python" -Recurse
           Copy-Item "python-runtime" "$stage/python-runtime" -Recurse
           Copy-Item "release/bin" "$stage/bin" -Recurse
+          New-Item -ItemType Directory -Force -Path "$stage/vendor" | Out-Null
+          Copy-Item "release/lyrics-payload/vendor/163MusicLyrics" "$stage/vendor/163MusicLyrics" -Recurse
           ./scripts/stage-plugin-sdk.ps1 -StagePath $stage
           @"
           SoundFlow ${{ steps.meta.outputs.version }} Windows x64 Online
@@ -705,7 +753,7 @@ jobs:
     name: Windows x64 ROCm prepare
     runs-on: windows-latest
     timeout-minutes: 180
-    needs: [windows-rocm-runtime-assets, windows-bundled-tools]
+    needs: [windows-rocm-runtime-assets, windows-bundled-tools, windows-lyrics-payload]
     outputs:
       version: ${{ steps.meta.outputs.version }}
       stage_name: ${{ steps.meta.outputs.stage_name }}
@@ -772,6 +820,11 @@ jobs:
         with:
           name: windows-bundled-tools
           path: release/bin
+      - name: Download lyrics app payload
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-lyrics-payload
+          path: release/lyrics-payload
 
       - name: Stage ROCm portable directory
         shell: pwsh
@@ -782,6 +835,8 @@ jobs:
           Copy-Item "python" "$stage/python" -Recurse
           Copy-Item "python-runtime" "$stage/python-runtime" -Recurse
           Copy-Item "release/bin" "$stage/bin" -Recurse
+          New-Item -ItemType Directory -Force -Path "$stage/vendor" | Out-Null
+          Copy-Item "release/lyrics-payload/vendor/163MusicLyrics" "$stage/vendor/163MusicLyrics" -Recurse
           ./scripts/stage-plugin-sdk.ps1 -StagePath $stage
           ./scripts/prepare-python-runtime.ps1 -RewriteRuntimeEnvConfigs -RuntimeEnvsDir "$stage/python-runtime/runtime-envs" -RuntimeDir "$stage/python-runtime"
           if (Test-Path "$stage\python-runtime\runtime-envs\rocm\Scripts\offload-arch.exe") { throw "Staged ROCm offload-arch launcher still embeds the build Python path" }

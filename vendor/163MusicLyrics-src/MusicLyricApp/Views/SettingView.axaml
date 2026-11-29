@@ -1,0 +1,517 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:viewModels="clr-namespace:MusicLyricApp.ViewModels"
+             xmlns:models="using:MusicLyricApp.Models"
+             xmlns:loc="using:MusicLyricApp.Core.Localization"
+             mc:Ignorable="d"
+             d:DesignWidth="900" d:DesignHeight="700"
+             x:Class="MusicLyricApp.Views.SettingView"
+             x:DataType="viewModels:SettingViewModel">
+
+    <UserControl.Resources>
+        <!-- Inserts one token at the caret of the custom format input named by the ItemsControl's Tag. -->
+        <DataTemplate x:Key="TimestampTokenTemplate" x:DataType="viewModels:TimestampToken">
+            <arc:Button Variant="Secondary" Size="Small"
+                        Content="{Binding Label}"
+                        ToolTip.Tip="{Binding Tip}"
+                        AutomationProperties.Name="{Binding Tip}"
+                        Click="OnTimestampTokenClick" />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <!-- Field controls inside rows carry their label in the row header, so hide their own. -->
+        <!-- Keep label and control on one line down to a narrow content column (sidebar plus section nav). -->
+        <Style Selector="TextBlock.section-title">
+            <Setter Property="FontSize" Value="{arc:ArcDesignTokenResource TypeLG}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Foreground}" />
+        </Style>
+        <Style Selector="arc|SettingsRow">
+            <Setter Property="StackWidth" Value="360" />
+        </Style>
+        <!-- Rows holding a path always stack, so long paths never squeeze their label. -->
+        <Style Selector="arc|SettingsRow.path">
+            <Setter Property="StackWidth" Value="100000" />
+        </Style>
+        <!-- A fixed control width keeps rows aligned and stops long values (cookies) from widening the row. -->
+        <Style Selector="arc|SettingsRow arc|Input, arc|SettingsRow arc|PasswordField, arc|SettingsRow arc|NumberField">
+            <Setter Property="IsLabelVisible" Value="False" />
+            <Setter Property="Size" Value="Small" />
+            <Setter Property="Width" Value="280" />
+        </Style>
+        <Style Selector="arc|SettingsRow arc|Select">
+            <Setter Property="Size" Value="Small" />
+            <Setter Property="Width" Value="280" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,*" Margin="24,16,24,0" RowSpacing="{arc:ArcDesignTokenResource Space3}">
+
+        <!-- Help text and test results from the settings commands. -->
+        <!-- Help and command results; closable, and long help scrolls instead of pushing the section down. -->
+        <arc:Alert Name="SettingTipsAlert"
+                   Tone="Info"
+                   Title="{loc:Loc Key=Dialog.Notice.Title}"
+                   IsDismissible="True"
+                   IsOpen="{Binding IsTipsOpen, Mode=TwoWay}">
+            <ScrollViewer MaxHeight="220" HorizontalScrollBarVisibility="Disabled">
+                <SelectableTextBlock Text="{Binding SettingTips}" TextWrapping="Wrap" />
+            </ScrollViewer>
+        </arc:Alert>
+
+        <!-- One section at a time; the main sidebar lists the sections under "settings". -->
+        <ScrollViewer Grid.Row="1" Name="SectionScroller" HorizontalScrollBarVisibility="Disabled">
+            <!-- Every section fills the same width, whatever its content. -->
+            <Panel Name="SectionHost" Margin="0,0,0,24">
+
+            <!-- 1. Lyrics -->
+            <StackPanel Name="LyricsSection" IsVisible="{Binding IsLyricsSection}" Spacing="{arc:ArcDesignTokenResource Space5}">
+                <TextBlock Classes="section-title" Text="{loc:Loc Key=UI.LyricCustomization}" />
+                <StackPanel Spacing="{arc:ArcDesignTokenResource Space6}">
+                    <arc:SettingsGroup Header="{loc:Loc Key=Settings.Group.General}">
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.ChineseProcessing}">
+                            <arc:Select ItemsSource="{Binding SettingParamViewModel.ChineseProcessRule.Items}"
+                                        SelectedItem="{Binding SettingParamViewModel.ChineseProcessRule.Selected}"
+                                        DisplayMemberBinding="{ReflectionBinding DisplayName}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.VerbatimLyrics}">
+                            <arc:Select ItemsSource="{Binding SettingParamViewModel.VerbatimLyricMode.Items}"
+                                        SelectedItem="{Binding SettingParamViewModel.VerbatimLyricMode.Selected}"
+                                        DisplayMemberBinding="{ReflectionBinding DisplayName}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.MissingTranslation}">
+                            <arc:Select ItemsSource="{Binding SettingParamViewModel.TransLyricLostRule.Items}"
+                                        SelectedItem="{Binding SettingParamViewModel.TransLyricLostRule.Selected}"
+                                        DisplayMemberBinding="{ReflectionBinding DisplayName}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.MatchPrecision}">
+                            <arc:NumberField Label="{loc:Loc Key=UI.MatchPrecision}"
+                                             Minimum="0" Maximum="100000" Step="10"
+                                             Value="{Binding SettingParamViewModel.MatchPrecisionDeviation, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.MergeSeparator}">
+                            <arc:Input Label="{loc:Loc Key=UI.MergeSeparator}"
+                                       Text="{Binding SettingParamViewModel.LrcMergeSeparator, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.SkipEmptyLyrics}">
+                            <arc:Switch AutomationProperties.Name="{loc:Loc Key=UI.SkipEmptyLyrics}"
+                                        IsChecked="{Binding SettingParamViewModel.IgnoreEmptyLyric, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                    </arc:SettingsGroup>
+
+                    <arc:SettingsGroup Header="{loc:Loc Key=UI.TimestampFormat}">
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.LrcTimestamp}"
+                                         Description="{Binding SettingParamViewModel.LrcTimestamp.Preview}">
+                            <arc:Select Name="LrcTimestampPresetSelect"
+                                        ItemsSource="{Binding SettingParamViewModel.LrcTimestamp.Presets}"
+                                        SelectedItem="{Binding SettingParamViewModel.LrcTimestamp.SelectedPreset}"
+                                        DisplayMemberBinding="{ReflectionBinding DisplayName}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Classes="path"
+                                         Header="{loc:Loc Key=Settings.Timestamp.CustomLrc}"
+                                         IsVisible="{Binding SettingParamViewModel.LrcTimestamp.IsCustom}">
+                            <StackPanel Spacing="{arc:ArcDesignTokenResource Space2}">
+                                <arc:Input Name="LrcTimestampInput"
+                                           Width="NaN"
+                                           Label="{loc:Loc Key=Settings.Timestamp.CustomLrc}"
+                                           Description="{Binding SettingParamViewModel.LrcTimestamp.Warning}"
+                                           ErrorMessage="{Binding SettingParamViewModel.LrcTimestamp.Error}"
+                                           Text="{Binding SettingParamViewModel.LrcTimestamp.Text, Mode=TwoWay}" />
+                                <ItemsControl Name="LrcTimestampTokens"
+                                              Tag="LrcTimestampInput"
+                                              ItemsSource="{Binding SettingParamViewModel.LrcTimestamp.Tokens}"
+                                              ItemTemplate="{StaticResource TimestampTokenTemplate}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel ItemSpacing="{arc:ArcDesignTokenResource Space2}"
+                                                       LineSpacing="{arc:ArcDesignTokenResource Space2}" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </StackPanel>
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.SrtTimestamp}"
+                                         Description="{Binding SettingParamViewModel.SrtTimestamp.Preview}">
+                            <arc:Select Name="SrtTimestampPresetSelect"
+                                        ItemsSource="{Binding SettingParamViewModel.SrtTimestamp.Presets}"
+                                        SelectedItem="{Binding SettingParamViewModel.SrtTimestamp.SelectedPreset}"
+                                        DisplayMemberBinding="{ReflectionBinding DisplayName}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Classes="path"
+                                         Header="{loc:Loc Key=Settings.Timestamp.CustomSrt}"
+                                         IsVisible="{Binding SettingParamViewModel.SrtTimestamp.IsCustom}">
+                            <StackPanel Spacing="{arc:ArcDesignTokenResource Space2}">
+                                <arc:Input Name="SrtTimestampInput"
+                                           Width="NaN"
+                                           Label="{loc:Loc Key=Settings.Timestamp.CustomSrt}"
+                                           Description="{Binding SettingParamViewModel.SrtTimestamp.Warning}"
+                                           ErrorMessage="{Binding SettingParamViewModel.SrtTimestamp.Error}"
+                                           Text="{Binding SettingParamViewModel.SrtTimestamp.Text, Mode=TwoWay}" />
+                                <ItemsControl Name="SrtTimestampTokens"
+                                              Tag="SrtTimestampInput"
+                                              ItemsSource="{Binding SettingParamViewModel.SrtTimestamp.Tokens}"
+                                              ItemTemplate="{StaticResource TimestampTokenTemplate}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel ItemSpacing="{arc:ArcDesignTokenResource Space2}"
+                                                       LineSpacing="{arc:ArcDesignTokenResource Space2}" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </StackPanel>
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.MillisecondRule}"
+                                         Description="{Binding SettingParamViewModel.DotTypeHint}">
+                            <arc:Select Name="DotTypeSelect"
+                                        IsEnabled="{Binding SettingParamViewModel.IsDotTypeApplicable}"
+                                        ItemsSource="{Binding SettingParamViewModel.DotType.Items}"
+                                        SelectedItem="{Binding SettingParamViewModel.DotType.Selected}"
+                                        DisplayMemberBinding="{ReflectionBinding DisplayName}" />
+                        </arc:SettingsRow>
+                    </arc:SettingsGroup>
+
+                    <arc:SettingsGroup Header="{loc:Loc Key=Settings.LyricPriority}"
+                                       Description="{loc:Loc Key=Settings.LyricPriorityHint}">
+                        <arc:SettingsGroup.HeaderActions>
+                            <arc:Button Variant="Ghost" Size="Small"
+                                        Content="{loc:Loc Key=Settings.ShowHelp}"
+                                        Command="{Binding OutputTipsCommand}" />
+                        </arc:SettingsGroup.HeaderActions>
+                        <arc:ReorderableList Name="LyricTypesList"
+                                             Label="{loc:Loc Key=Settings.LyricPriority}"
+                                             ItemsSource="{Binding LyricsTypes}">
+                            <arc:ReorderableList.ItemTemplate>
+                                <DataTemplate x:DataType="models:LyricsTypeEnumModel">
+                                    <arc:Checkbox Content="{Binding Name}" IsChecked="{Binding IsSelected, Mode=TwoWay}" />
+                                </DataTemplate>
+                            </arc:ReorderableList.ItemTemplate>
+                        </arc:ReorderableList>
+                    </arc:SettingsGroup>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- 2. Extensions: translation services and sign-in cookies -->
+            <StackPanel Name="ExtensionsSection" IsVisible="{Binding IsExtensionsSection}" Spacing="{arc:ArcDesignTokenResource Space5}">
+                <TextBlock Classes="section-title" Text="{loc:Loc Key=UI.Extensions}" />
+                <StackPanel Spacing="{arc:ArcDesignTokenResource Space6}">
+                    <arc:SettingsGroup Header="{loc:Loc Key=Settings.Group.Translate}"
+                                       Description="{loc:Loc Key=Settings.Group.TranslateHint}">
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra08}">
+                            <arc:Input Label="{loc:Loc Key=UI.Extra08}"
+                                       Text="{Binding SettingParamViewModel.BaiduAppId, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra09}">
+                            <arc:PasswordField Label="{loc:Loc Key=UI.Extra09}"
+                                               Text="{Binding SettingParamViewModel.BaiduSecret, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra10}">
+                            <arc:PasswordField Label="{loc:Loc Key=UI.Extra10}"
+                                               Text="{Binding SettingParamViewModel.CaiYunToken, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                    </arc:SettingsGroup>
+
+                    <arc:SettingsGroup Name="CookieGroup" Header="{loc:Loc Key=Settings.Group.Cookie}"
+                                       Description="{loc:Loc Key=Settings.Group.CookieHint}">
+                        <!-- The state below the field is checked shortly after the cookie is edited. -->
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra11}"
+                                         Description="{Binding Login.NetEase.Detail, FallbackValue=''}">
+                            <StackPanel Spacing="{arc:ArcDesignTokenResource Space2}">
+                                <arc:PasswordField Name="NetEaseCookieField"
+                                                   Label="{loc:Loc Key=UI.Extra11}"
+                                                   Text="{Binding SettingParamViewModel.NetEaseCookie, Mode=TwoWay}" />
+                                <StackPanel Orientation="Horizontal" Spacing="{arc:ArcDesignTokenResource Space2}"
+                                            IsVisible="{Binding Login, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    <arc:Badge Name="NetEaseLoginBadge" Size="Small" MaxWidth="190"
+                                               Tone="{Binding Login.NetEase.Tone, FallbackValue=Neutral}"
+                                               ToolTip.Tip="{Binding Login.NetEase.Label, FallbackValue=''}">
+                                        <arc:Badge.Icon>
+                                            <arc:ArcGlyph Data="{Binding Login.NetEase.Icon, FallbackValue={x:Null}}" />
+                                        </arc:Badge.Icon>
+                                        <TextBlock Text="{Binding Login.NetEase.Label, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+                                    </arc:Badge>
+                                    <arc:Button Name="NetEaseLoginCheckButton" Variant="Ghost" Size="Small"
+                                                Content="{loc:Loc Key=Login.Recheck}"
+                                                IsLoading="{Binding Login.NetEase.IsChecking, FallbackValue=False}"
+                                                Command="{Binding Login.CheckCommand, FallbackValue={x:Null}}"
+                                                CommandParameter="{x:Static models:SearchSourceEnum.NET_EASE_MUSIC}" />
+                                    <arc:Button Name="NetEaseWebsiteButton" Variant="Ghost" Size="Small"
+                                                Content="{loc:Loc Key=Login.OpenWebsite}"
+                                                ToolTip.Tip="{loc:Loc Key=Login.OpenWebsiteTip}"
+                                                Command="{Binding OpenSourceWebsiteCommand}"
+                                                CommandParameter="{x:Static models:SearchSourceEnum.NET_EASE_MUSIC}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </arc:SettingsRow>
+                        <!-- The state below the field is checked shortly after the cookie is edited. -->
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra12}"
+                                         Description="{Binding Login.QQ.Detail, FallbackValue=''}">
+                            <StackPanel Spacing="{arc:ArcDesignTokenResource Space2}">
+                                <arc:PasswordField Name="QqCookieField"
+                                                   Label="{loc:Loc Key=UI.Extra12}"
+                                                   Text="{Binding SettingParamViewModel.QqMusicCookie, Mode=TwoWay}" />
+                                <StackPanel Orientation="Horizontal" Spacing="{arc:ArcDesignTokenResource Space2}"
+                                            IsVisible="{Binding Login, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    <arc:Badge Name="QqLoginBadge" Size="Small" MaxWidth="190"
+                                               Tone="{Binding Login.QQ.Tone, FallbackValue=Neutral}"
+                                               ToolTip.Tip="{Binding Login.QQ.Label, FallbackValue=''}">
+                                        <arc:Badge.Icon>
+                                            <arc:ArcGlyph Data="{Binding Login.QQ.Icon, FallbackValue={x:Null}}" />
+                                        </arc:Badge.Icon>
+                                        <TextBlock Text="{Binding Login.QQ.Label, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+                                    </arc:Badge>
+                                    <arc:Button Name="QqLoginCheckButton" Variant="Ghost" Size="Small"
+                                                Content="{loc:Loc Key=Login.Recheck}"
+                                                IsLoading="{Binding Login.QQ.IsChecking, FallbackValue=False}"
+                                                Command="{Binding Login.CheckCommand, FallbackValue={x:Null}}"
+                                                CommandParameter="{x:Static models:SearchSourceEnum.QQ_MUSIC}" />
+                                    <arc:Button Name="QqWebsiteButton" Variant="Ghost" Size="Small"
+                                                Content="{loc:Loc Key=Login.OpenWebsite}"
+                                                ToolTip.Tip="{loc:Loc Key=Login.OpenWebsiteTip}"
+                                                Command="{Binding OpenSourceWebsiteCommand}"
+                                                CommandParameter="{x:Static models:SearchSourceEnum.QQ_MUSIC}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </arc:SettingsRow>
+                    </arc:SettingsGroup>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- 3. Network proxy -->
+            <StackPanel Name="NetworkSection" IsVisible="{Binding IsNetworkSection}" Spacing="{arc:ArcDesignTokenResource Space5}">
+                <TextBlock Classes="section-title" Text="{loc:Loc Key=UI.Network}" />
+                <arc:SettingsGroup Header="{loc:Loc Key=UI.ProxySettings}"
+                                   Description="{loc:Loc Key=UI.ProxyHelp}">
+                    <arc:SettingsRow Header="{loc:Loc Key=UI.Type}">
+                        <arc:Select ItemsSource="{Binding SettingParamViewModel.NetworkProxyMode.Items}"
+                                    SelectedItem="{Binding SettingParamViewModel.NetworkProxyMode.Selected}"
+                                    DisplayMemberBinding="{ReflectionBinding DisplayName}" />
+                    </arc:SettingsRow>
+                    <arc:SettingsRow Header="{loc:Loc Key=UI.Address}">
+                        <arc:Input Label="{loc:Loc Key=UI.Address}"
+                                   IsEnabled="{Binding SettingParamViewModel.IsHttpProxySelected}"
+                                   Text="{Binding SettingParamViewModel.ProxyHost, Mode=TwoWay}" />
+                    </arc:SettingsRow>
+                    <arc:SettingsRow Header="{loc:Loc Key=UI.Port}">
+                        <arc:Input Name="ProxyPortInput"
+                                   Label="{loc:Loc Key=UI.Port}"
+                                   IsEnabled="{Binding SettingParamViewModel.IsHttpProxySelected}"
+                                   ErrorMessage="{Binding SettingParamViewModel.ProxyPort.Error}"
+                                   Text="{Binding SettingParamViewModel.ProxyPort.Text, Mode=TwoWay}" />
+                    </arc:SettingsRow>
+                    <arc:SettingsRow Header="{loc:Loc Key=UI.Username}">
+                        <arc:Input Label="{loc:Loc Key=UI.Username}"
+                                   IsEnabled="{Binding SettingParamViewModel.IsHttpProxySelected}"
+                                   Text="{Binding SettingParamViewModel.ProxyUsername, Mode=TwoWay}" />
+                    </arc:SettingsRow>
+                    <arc:SettingsRow Header="{loc:Loc Key=UI.Password}">
+                        <arc:PasswordField Label="{loc:Loc Key=UI.Password}"
+                                           IsEnabled="{Binding SettingParamViewModel.IsHttpProxySelected}"
+                                           Text="{Binding SettingParamViewModel.ProxyPassword, Mode=TwoWay}" />
+                    </arc:SettingsRow>
+                    <arc:SettingsGroup.Footer>
+                        <StackPanel Spacing="{arc:ArcDesignTokenResource Space2}">
+                            <StackPanel Orientation="Horizontal" Spacing="{arc:ArcDesignTokenResource Space2}">
+                                <arc:Button Variant="Secondary"
+                                            Content="{loc:Loc Key=Settings.TestProxy}"
+                                            Command="{Binding TestProxyCommand}"
+                                            IsEnabled="{Binding SettingParamViewModel.IsHttpProxySelected}" />
+                                <arc:Button Variant="Primary"
+                                            Content="{loc:Loc Key=Settings.ApplyProxy}"
+                                            Command="{Binding ApplyProxyCommand}" />
+                            </StackPanel>
+                            <TextBlock Text="{loc:Loc Key=UI.ProxyRestart}"
+                                       TextWrapping="Wrap"
+                                       FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                       Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                        </StackPanel>
+                    </arc:SettingsGroup.Footer>
+                </arc:SettingsGroup>
+            </StackPanel>
+
+            <!-- 4. Download and cache -->
+            <StackPanel Name="DownloadSection" IsVisible="{Binding IsDownloadSection}" Spacing="{arc:ArcDesignTokenResource Space5}">
+                <TextBlock Classes="section-title" Text="{loc:Loc Key=UI.DownloadCache}" />
+                <StackPanel Spacing="{arc:ArcDesignTokenResource Space6}">
+                    <arc:SettingsGroup Header="{loc:Loc Key=UI.DownloadBehavior}"
+                                       Description="{loc:Loc Key=UI.DownloadHelp}">
+                        <arc:SettingsGroup.HeaderActions>
+                            <arc:Button Variant="Ghost" Size="Small"
+                                        Content="{loc:Loc Key=Settings.ShowHelp}"
+                                        Command="{Binding OutputTipsCommand}" />
+                        </arc:SettingsGroup.HeaderActions>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.SkipInstrumental}">
+                            <arc:Switch AutomationProperties.Name="{loc:Loc Key=UI.SkipInstrumental}"
+                                        IsChecked="{Binding SettingParamViewModel.IgnorePureMusicInSave, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.SeparateIsolated}">
+                            <arc:Switch AutomationProperties.Name="{loc:Loc Key=UI.SeparateIsolated}"
+                                        IsChecked="{Binding SettingParamViewModel.SeparateFileForIsolated, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.DownloadExtras}">
+                            <arc:Switch AutomationProperties.Name="{loc:Loc Key=UI.DownloadExtras}"
+                                        IsChecked="{Binding SettingParamViewModel.DownloadCoverAndSongLinkOnSave, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                    </arc:SettingsGroup>
+
+                    <arc:SettingsGroup Header="{loc:Loc Key=Settings.Group.Naming}">
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.FileName}">
+                            <arc:Input Label="{loc:Loc Key=UI.FileName}"
+                                       Text="{Binding SettingParamViewModel.OutputFileNameFormat, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.ArtistSeparator}">
+                            <arc:Input Label="{loc:Loc Key=UI.ArtistSeparator}"
+                                       Text="{Binding SettingParamViewModel.SingerSeparator, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.ArtistLimit}" Description="{loc:Loc Key=UI.Extra13}">
+                            <arc:NumberField Label="{loc:Loc Key=UI.ArtistLimit}"
+                                             Minimum="-1" Maximum="100" Step="1"
+                                             Value="{Binding SettingParamViewModel.SingerCountLimit, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra14}">
+                            <arc:Select ItemsSource="{Binding SettingParamViewModel.FileConflictStrategy.Items}"
+                                        SelectedItem="{Binding SettingParamViewModel.FileConflictStrategy.Selected}"
+                                        DisplayMemberBinding="{ReflectionBinding DisplayName}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra15}" Description="{loc:Loc Key=UI.Extra16}">
+                            <arc:Input Label="{loc:Loc Key=UI.Extra15}"
+                                       IsEnabled="{Binding SettingParamViewModel.IsConflictSuffixEnabled}"
+                                       Text="{Binding SettingParamViewModel.FileConflictSuffixPattern, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                    </arc:SettingsGroup>
+
+                    <arc:SettingsGroup Header="{loc:Loc Key=UI.Extra17}">
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra17}" Classes="path" ContentAlignment="Stretch">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{arc:ArcDesignTokenResource Space2}">
+                                <arc:Input Name="SaveFolderPathTextBox"
+                                           Width="NaN"
+                                           Label="{loc:Loc Key=UI.Extra17}"
+                                           Text="{Binding SettingParamViewModel.SaveFolderPath, Mode=TwoWay}" />
+                                <arc:Button Grid.Column="1" Variant="Secondary" Size="Small"
+                                            Content="{loc:Loc Key=Settings.SelectFolder}"
+                                            Command="{Binding SelectSaveFolderCommand}" />
+                                <arc:Button Grid.Column="2" Name="OpenSaveFolderButton" Variant="Ghost" Size="Small"
+                                            Content="{loc:Loc Key=Settings.OpenFolder}"
+                                            Command="{Binding OpenSaveFolderCommand}" />
+                            </Grid>
+                        </arc:SettingsRow>
+                    </arc:SettingsGroup>
+
+                    <arc:SettingsGroup Header="{loc:Loc Key=UI.Extra19}">
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra20}" Classes="path" ContentAlignment="Stretch">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{arc:ArcDesignTokenResource Space2}">
+                                <arc:Input Width="NaN"
+                                           Label="{loc:Loc Key=UI.Extra20}"
+                                           Text="{Binding SettingParamViewModel.SearchCacheFolderPath, Mode=TwoWay}" />
+                                <arc:Button Grid.Column="1" Variant="Secondary" Size="Small"
+                                            Content="{loc:Loc Key=Settings.SelectFolder}"
+                                            Command="{Binding SelectSearchCacheFolderCommand}" />
+                                <arc:Button Grid.Column="2" Variant="Ghost" Size="Small"
+                                            Content="{loc:Loc Key=Settings.OpenFolder}"
+                                            Command="{Binding OpenSearchCachePathCommand}" />
+                            </Grid>
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra23}">
+                            <arc:Input Name="CacheSizeInput"
+                                       Label="{loc:Loc Key=UI.Extra23}"
+                                       ErrorMessage="{Binding SettingParamViewModel.SearchCacheMaxSizeMb.Error}"
+                                       Text="{Binding SettingParamViewModel.SearchCacheMaxSizeMb.Text, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=Settings.StartupLoadLimit}"
+                                         Description="{loc:Loc Key=Settings.StartupLoadLimitHint}">
+                            <arc:Input Name="StartupLoadLimitInput"
+                                       Label="{loc:Loc Key=Settings.StartupLoadLimit}"
+                                       ErrorMessage="{Binding SettingParamViewModel.SearchCacheStartupLoadLimit.Error}"
+                                       Text="{Binding SettingParamViewModel.SearchCacheStartupLoadLimit.Text, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                    </arc:SettingsGroup>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- 5. Application -->
+            <StackPanel Name="ApplicationSection" IsVisible="{Binding IsApplicationSection}" Spacing="{arc:ArcDesignTokenResource Space5}">
+                <TextBlock Classes="section-title" Text="{loc:Loc Key=UI.Application}" />
+                <StackPanel Spacing="{arc:ArcDesignTokenResource Space6}">
+                    <arc:SettingsGroup Header="{loc:Loc Key=Settings.Group.Appearance}">
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra28}">
+                            <arc:Select ItemsSource="{Binding SettingParamViewModel.ThemeMode.Items}"
+                                        SelectedItem="{Binding SettingParamViewModel.ThemeMode.Selected}"
+                                        DisplayMemberBinding="{ReflectionBinding DisplayName}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Language}" Description="{loc:Loc Key=UI.LanguageRestart}">
+                            <arc:Select ItemsSource="{Binding SettingParamViewModel.Languages}"
+                                        SelectedItem="{Binding SettingParamViewModel.SelectedLanguage}"
+                                        DisplayMemberBinding="{ReflectionBinding DisplayName}" />
+                        </arc:SettingsRow>
+                    </arc:SettingsGroup>
+
+                    <arc:SettingsGroup Header="{loc:Loc Key=Settings.Group.Behavior}">
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra24}">
+                            <arc:Switch AutomationProperties.Name="{loc:Loc Key=UI.Extra24}"
+                                        IsChecked="{Binding SettingParamViewModel.AggregatedBlurSearch, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra25}">
+                            <arc:Switch AutomationProperties.Name="{loc:Loc Key=UI.Extra25}"
+                                        IsChecked="{Binding SettingParamViewModel.AutoReadClipboard, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra27}">
+                            <arc:Switch AutomationProperties.Name="{loc:Loc Key=UI.Extra27}"
+                                        IsChecked="{Binding SettingParamViewModel.ConfirmBeforeExit, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra26}">
+                            <StackPanel Orientation="Horizontal" Spacing="{arc:ArcDesignTokenResource Space3}">
+                                <arc:Button Variant="Secondary" Size="Small"
+                                            Content="{loc:Loc Key=UI.Extra29}"
+                                            Command="{Binding CheckUpdateCommand}" />
+                                <arc:Switch AutomationProperties.Name="{loc:Loc Key=UI.Extra26}"
+                                            VerticalAlignment="Center"
+                                            IsChecked="{Binding SettingParamViewModel.AutoCheckUpdate, Mode=TwoWay}" />
+                            </StackPanel>
+                        </arc:SettingsRow>
+                    </arc:SettingsGroup>
+
+
+                    <arc:SettingsGroup Header="{loc:Loc Key=Settings.Group.ConfigAndLogs}">
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.Extra34}" Classes="path" ContentAlignment="Stretch">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{arc:ArcDesignTokenResource Space2}">
+                                <arc:Input Width="NaN" Label="{loc:Loc Key=UI.Extra34}" Text="{Binding ConfigPath}" IsReadOnly="True" />
+                                <arc:Button Grid.Column="1" Variant="Ghost" Size="Small"
+                                            Content="{loc:Loc Key=Settings.OpenConfig}"
+                                            Command="{Binding OpenConfigPathCommand}" />
+                            </Grid>
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Header="{loc:Loc Key=UI.EnableFileLogging}"
+                                         Description="{loc:Loc Key=Settings.FileLoggingHint}">
+                            <arc:Switch AutomationProperties.Name="{loc:Loc Key=UI.EnableFileLogging}"
+                                        IsChecked="{Binding SettingParamViewModel.EnableFileLogging, Mode=TwoWay}" />
+                        </arc:SettingsRow>
+                        <arc:SettingsRow Name="LogFolderRow" Header="{loc:Loc Key=Settings.LogFolder}"
+                                         Description="{Binding LogUsageText}"
+                                         Classes="path" ContentAlignment="Stretch">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{arc:ArcDesignTokenResource Space2}">
+                                <arc:Input Name="LogFolderInput" Width="NaN" Label="{loc:Loc Key=Settings.LogFolder}"
+                                           Text="{Binding LogFolderPath, Mode=OneWay}" IsReadOnly="True" />
+                                <arc:Button Grid.Column="1" Variant="Ghost" Size="Small"
+                                            Content="{loc:Loc Key=Settings.OpenFolder}"
+                                            Command="{Binding OpenLogFolderCommand}" />
+                                <arc:Button Name="DeleteOldLogsButton" Grid.Column="2" Variant="Ghost" Size="Small"
+                                            Content="{loc:Loc Key=Settings.DeleteOldLogs}"
+                                            Command="{Binding DeleteOldLogsCommand}" />
+                            </Grid>
+                        </arc:SettingsRow>
+                    </arc:SettingsGroup>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- 6. Shortcuts: built from Core/AppShortcuts in code-behind. -->
+            <StackPanel Name="ShortcutsSection" IsVisible="{Binding IsShortcutsSection}" Spacing="{arc:ArcDesignTokenResource Space5}">
+                <TextBlock Classes="section-title" Text="{loc:Loc Key=UI.Shortcuts}" />
+                <ContentControl Name="ShortcutListHost" />
+            </StackPanel>
+            </Panel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

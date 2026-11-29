@@ -10,6 +10,7 @@ export const appRoutes: RouteRecordRaw[] = [
   { path: '/workflow-simple-editor', name: 'workflow-simple-editor', component: () => import('@/views/WorkflowSimpleEditorView.vue') },
   { path: '/results', name: 'results', component: () => import('@/views/ResultsView.vue') },
   { path: '/lyrics', name: 'lyrics', component: () => import('@/views/LyricsView.vue') },
+  { path: '/lyrics-app', name: 'lyrics-app', component: () => import('@/views/LyricsAppView.vue') },
   { path: '/tools', name: 'tools', component: () => import('@/views/ToolsView.vue') },
   { path: '/plugins', name: 'plugins', component: () => import('@/views/PluginsView.vue') },
   { path: '/plugin-view/:plugin/:viewId', name: 'plugin-view', component: () => import('@/views/PluginWorkspaceView.vue') },

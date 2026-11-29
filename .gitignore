@@ -177,3 +177,10 @@ medium_check_*
 # Un-ignore the directory first (otherwise file-level exceptions cannot win).
 !images/screenshots/results/
 !images/screenshots/results/*.webp
+
+# Bundled lyrics application: upstream source is tracked, the built payload is not.
+# See vendor/163MusicLyrics-src/UPSTREAM.txt and scripts/build-lyrics-app.mjs.
+vendor/*
+!vendor/163MusicLyrics-src/
+vendor/163MusicLyrics-src/**/bin/
+vendor/163MusicLyrics-src/**/obj/

@@ -26,7 +26,8 @@
     "workflow-node-editor": "节点编辑器",
     "debug": "诊断",
     "plugins": "插件",
-    "lyrics": "歌词"
+    "lyrics": "歌词",
+    "lyricsApp": "歌词库"
   },
   "lyrics": {
     "title": "歌词识别",
@@ -2816,5 +2817,39 @@
     "exit": "退出演示",
     "editorTitle": "音频编辑器",
     "workflowEditorTitle": "工作流编辑器"
+  },
+  "lyricsApp": {
+    "title": "歌词库（163MusicLyrics）",
+    "subtitle": "完整版歌词工作台：搜索、编辑、翻译、批量保存与本地曲库扫描，界面与上游 1:1 一致",
+    "stateReady": "就绪",
+    "stateRunning": "运行中",
+    "stateMissing": "未安装",
+    "stateUnknown": "未知",
+    "appCard": "程序",
+    "version": "版本",
+    "size": "体积",
+    "source": "来源",
+    "pid": "进程",
+    "exeMissing": "未找到 vendor/163MusicLyrics/win-x64/MusicLyricApp.exe",
+    "exeMissingHint": "先执行 pnpm lyrics:app 准备原版程序（当前只为 Windows 提供载荷）。",
+    "open": "打开歌词库",
+    "focus": "切到已打开窗口",
+    "close": "关闭",
+    "launched": "已启动歌词库",
+    "launchFailed": "启动失败",
+    "closed": "已关闭",
+    "dataCard": "数据目录",
+    "dataHint": "设置与搜索缓存写在这个目录里；上游日志仍走平台默认位置。",
+    "dataDir": "数据目录",
+    "settingsFile": "设置文件",
+    "reveal": "打开目录",
+    "syncCard": "与 SoundFlow 联动",
+    "syncHint": "启动时把下面三项写进歌词库的设置：",
+    "syncLanguage": "界面语言跟随应用语言",
+    "syncTheme": "浅色 / 深色跟随应用主题",
+    "syncOutput": "保存目录使用应用的输出目录",
+    "aboutCard": "关于",
+    "aboutBody": "歌词库直接运行上游 163MusicLyrics（Apache-2.0）原版程序，因此所有功能与界面都与上游完全一致；上游更新后替换 vendor/163MusicLyrics 即可。",
+    "openUpstream": "查看上游项目"
   }
 }

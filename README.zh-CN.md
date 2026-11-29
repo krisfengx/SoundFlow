@@ -189,6 +189,22 @@ corepack pnpm test:frontend && corepack pnpm build  # 前端测试 + 构建
 > [!WARNING]
 > TIFA 默认复用当前歌词运行环境，无需配置：选择该引擎时会自动把 `LYRICS_TIFA_PYTHON` 指向 Worker 解释器，并自动识别 `alignment/tifa/` 下的模型。仍可用 `LYRICS_TIFA_PYTHON` / `LYRICS_TIFA_MODEL` 指定外部解释器与模型目录；不可用时自动回退 WhisperX。TIFA 模型为 CC BY-NC-SA（不可商用），Meta MMS-FA 对齐权重为 CC BY-NC 4.0，同样不可商用。其余模型权重各自遵循原有许可证。
 
+## 歌词库（内置 163MusicLyrics）
+
+侧边栏的**歌词库**是一个独立模块，直接运行 [163MusicLyrics](https://github.com/jitwxs/163MusicLyrics)（Apache-2.0）原版程序，因此它的界面与全部功能——三平台搜索、歌词编辑、译文与音译、批量与文件夹扫描、本地曲库匹配、下载管理、设置与快捷键——都与上游逐像素一致，不随本项目重写而漂移。
+
+- **打开方式**：侧边栏 → 歌词库 → 「打开歌词库」。窗口由原版程序自绘，再次点击会切回已打开的窗口。
+- **数据落点**：设置与搜索缓存写入应用数据目录的 `lyrics-app/`（通过上游的 `MUSICLYRICAPP_DATA_DIR` 指向）；上游日志文件仍在平台默认位置（Windows 为 `%LOCALAPPDATA%\MusicLyricApp\logs`），不受该变量影响。
+- **联动**：启动时把界面语言、浅色/深色主题写入歌词库设置；可选让保存目录跟随应用的输出目录。
+- **源码随仓库**：上游 `cross-platform/MusicLyricApp` 提交在 `vendor/163MusicLyrics-src/`（约 3.7 MB、117 个文件，Apache-2.0，`UPSTREAM.txt` 记录仓库与 commit），可直接审阅、搜索和打补丁。
+- **可执行文件不入库**：`pnpm lyrics:app` 用项目内 .NET SDK 从上面的源码构建 `vendor/163MusicLyrics/win-x64/MusicLyricApp.exe`（134 MB，已被忽略）；SDK 与 NuGet 缓存也在 `vendor/`，不写系统盘。当前只提供 Windows 版。
+- **打包**：Windows 发布流程构建程序后**复制进每个便携包**（`<包根>/vendor/163MusicLyrics/win-x64`），并把它作为独立 release 资产 `MusicLyricApp-win-x64.exe`（带 `.sha256`）发布；本地打 NSIS 用 `pnpm lyrics:build`（安装后位于 `_up_/vendor/163MusicLyrics/win-x64`）。
+- **更新**：`pnpm lyrics:sync`（拉取上游 HEAD → 覆盖源码目录 → 刷新 `UPSTREAM.txt` 的 commit → 自动重放 `patches/`）→ 审阅 diff → `pnpm lyrics:app` → `pnpm lyrics:build`。整个过程是一个可读的提交，不靠“拉最新分支”这种不可复现的做法。
+- **本地补丁**：`vendor/163MusicLyrics-src/patches/*.mjs` 在每次同步后自动应用（已应用过会自动跳过），目前只有一条：启动时的更新检查失败不再弹模态框。
+- **已发布载荷**：`.github/workflows/lyrics-app-release.yml` **只能手动触发**（不会随 push/tag 自动运行），把 exe 与 `.sha256` 作为 release 资产上传；需要时用 `pnpm lyrics:from-release <tag>` 取用，走固定下载地址、**不调用 api.github.com**。
+
+与「歌词」模块的分工：**歌词**负责音频 → ASR/对齐/KTV 字幕；**歌词库**负责从音乐平台获取、整理与批量保存歌词，两者以 `.lrc` / `.json` 交接。
+
 ## 获取与安装
 
 自 v0.1.0 起，预编译桌面安装包发布在 [GitHub Releases 页面](https://github.com/krisfengx/SoundFlow/releases)。选择与平台匹配的资产，阅读发行说明并查看 **Assets**。也可以按[开发者快速开始](#开发者快速开始)从源码运行。

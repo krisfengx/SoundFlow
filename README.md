@@ -189,6 +189,22 @@ The alignment and export chain follows the approach of [6hdj/lrc-ttml](https://g
 > [!WARNING]
 > TIFA runs in the active lyrics runtime by default (zero configuration): selecting the engine points `LYRICS_TIFA_PYTHON` at the Worker interpreter, and a model under `alignment/tifa/` is picked up automatically. `LYRICS_TIFA_PYTHON` / `LYRICS_TIFA_MODEL` can still point to an external interpreter and model directory; TIFA falls back to WhisperX when unavailable. Its model is CC BY-NC-SA (non-commercial), and the Meta MMS-FA aligner weights are CC BY-NC 4.0 (also non-commercial). All other model weights keep their own licenses.
 
+## Lyrics library (bundled 163MusicLyrics)
+
+The sidebar entry **Lyrics library** is a separate module that runs the upstream [163MusicLyrics](https://github.com/jitwxs/163MusicLyrics) (Apache-2.0) desktop app built from its source. Its UI and every feature — three sources, lyric editing, translation and transliteration, batch and folder scan, local library matching, the download manager, settings and shortcuts — therefore match upstream exactly instead of drifting behind a rewrite.
+
+- **Open it** from the sidebar; clicking again focuses the window that is already running.
+- **Data** (settings and search cache) lives in `lyrics-app/` inside the app data directory, pointed there through the upstream `MUSICLYRICAPP_DATA_DIR` variable. Upstream file logs stay in the platform default (`%LOCALAPPDATA%\MusicLyricApp\logs` on Windows); that variable does not move them.
+- **Follows the app**: interface language and light/dark theme are written into the lyrics settings on launch; the save folder can follow the app output folder.
+- **Source is committed**: upstream `cross-platform/MusicLyricApp` lives in `vendor/163MusicLyrics-src/` (3.7 MB, 117 files, Apache-2.0, with `UPSTREAM.txt` recording the repo and commit), so it can be reviewed, searched and patched.
+- **The executable is not committed**: `pnpm lyrics:app` builds `vendor/163MusicLyrics/win-x64/MusicLyricApp.exe` (134 MB, ignored) with a project-local .NET SDK; the SDK and NuGet cache also stay in `vendor/`. Windows only for now.
+- **Packaging**: the Windows release builds the executable, copies it into every portable package (`<package>/vendor/163MusicLyrics/win-x64`) and publishes it as a standalone asset `MusicLyricApp-win-x64.exe` with a `.sha256`; `pnpm lyrics:build` produces a local NSIS installer via `src-tauri/tauri.lyrics.conf.json`.
+- **Updating**: `pnpm lyrics:sync` (fetch upstream HEAD, refresh the source folder and `UPSTREAM.txt`, replay `patches/`) → review the diff → `pnpm lyrics:app` → `pnpm lyrics:build`. The result is one readable commit instead of an unreproducible "build from latest".
+- **Local patches**: `vendor/163MusicLyrics-src/patches/*.mjs` are replayed after every sync (already-applied ones are skipped). Today there is one: a failed startup update check no longer opens a modal dialog.
+- **Published payload**: `.github/workflows/lyrics-app-release.yml` is **manual-only** (never runs on push/tag). It uploads the executable plus its `.sha256` as release assets; `pnpm lyrics:from-release <tag>` consumes them through fixed download URLs without calling api.github.com.
+
+Division of labour: the **Lyrics** workspace turns audio into ASR/alignment/KTV subtitles; the **Lyrics library** fetches, organises and saves lyrics from music platforms. They hand off through `.lrc` / `.json` files.
+
 ## Getting the app
 
 Prebuilt desktop packages are published on the [GitHub Releases page](https://github.com/krisfengx/SoundFlow/releases) starting with v0.1.0. Pick the asset for your platform, read the release notes, and check **Assets**. You can always clone and run from source as described in [Developer quick start](#developer-quick-start).

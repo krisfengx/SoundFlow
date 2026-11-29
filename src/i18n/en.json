@@ -26,7 +26,8 @@
     "workflow-node-editor": "Node Editor",
     "debug": "Diagnostics",
     "plugins": "Plugins",
-    "lyrics": "Lyrics"
+    "lyrics": "Lyrics",
+    "lyricsApp": "Lyrics library"
   },
   "lyrics": {
     "title": "Lyrics Recognition",
@@ -2816,5 +2817,39 @@
     "exit": "Exit demo",
     "editorTitle": "Audio editor",
     "workflowEditorTitle": "Workflow editor"
+  },
+  "lyricsApp": {
+    "title": "Lyrics library (163MusicLyrics)",
+    "subtitle": "The complete lyrics workbench — search, edit, translate, batch save and local library scan, identical to upstream",
+    "stateReady": "Ready",
+    "stateRunning": "Running",
+    "stateMissing": "Not installed",
+    "stateUnknown": "Unknown",
+    "appCard": "Application",
+    "version": "Version",
+    "size": "Size",
+    "source": "Source",
+    "pid": "Process",
+    "exeMissing": "vendor/163MusicLyrics/win-x64/MusicLyricApp.exe was not found",
+    "exeMissingHint": "Run pnpm lyrics:app first to provision the upstream app (the payload is Windows-only for now).",
+    "open": "Open lyrics library",
+    "focus": "Focus running window",
+    "close": "Close",
+    "launched": "Lyrics library started",
+    "launchFailed": "Could not start",
+    "closed": "Closed",
+    "dataCard": "Data folder",
+    "dataHint": "Settings and the search cache live here; upstream logs stay in the platform default folder.",
+    "dataDir": "Data folder",
+    "settingsFile": "Settings file",
+    "reveal": "Open folder",
+    "syncCard": "Follow SoundFlow",
+    "syncHint": "These three values are written into the lyrics settings on launch:",
+    "syncLanguage": "Interface language follows the app language",
+    "syncTheme": "Light / dark follows the app theme",
+    "syncOutput": "Save folder uses the app output folder",
+    "aboutCard": "About",
+    "aboutBody": "The lyrics library runs the upstream 163MusicLyrics (Apache-2.0) application unmodified, so features and UI match upstream exactly; replace vendor/163MusicLyrics to update.",
+    "openUpstream": "View upstream project"
   }
 }

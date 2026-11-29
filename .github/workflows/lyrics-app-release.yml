@@ -1,0 +1,54 @@
+name: Republish lyrics app payload (manual)
+
+# Manual only: this workflow never runs on push, pull request, schedule or release
+# events, so it cannot add noise to the repository's API quota or Actions minutes.
+#
+# The regular release pipeline already builds the payload, stages it into every
+# portable package and publishes it as a release asset. This workflow exists for the
+# case where only the lyrics application needs refreshing between app releases: it
+# rebuilds the vendored source and re-attaches the asset to an existing tag, which
+# `pnpm lyrics:from-release <tag>` then consumes.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag that should receive the payload asset
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lyrics-app-payload-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and upload payload
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Builds the Windows payload and writes the upload-ready files to
+      # upload-ready files to vendor/lyrics-public (exe for Windows, tar.gz elsewhere).
+      - name: Build payloads from vendored source
+        run: node scripts/build-lyrics-app.mjs --force --public
+
+      - name: Attach payloads to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(vendor/lyrics-public/MusicLyricApp-*)
+          test "${#files[@]}" -eq 2   # the executable and its checksum
+          ls -l "${files[@]}"
+          gh release upload "${{ inputs.tag }}" "${files[@]}" --clobber
+          echo "attached ${#files[@]} files to ${{ inputs.tag }}"
