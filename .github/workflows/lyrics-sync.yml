@@ -1,0 +1,187 @@
+name: Sync 163MusicLyrics upstream (manual)
+
+# One click refreshes the vendored 163MusicLyrics source to upstream HEAD.
+#
+# Actions → "Sync 163MusicLyrics upstream" → Run workflow. Nothing runs on push,
+# pull request, schedule or release, so it costs no Actions minutes until asked.
+#
+# What it does, in order:
+#   1. downloads upstream HEAD into vendor/163MusicLyrics-src (scripts/build-lyrics-app.mjs --sync)
+#   2. replays vendor/163MusicLyrics-src/patches/ and fails loudly if a patch drifted
+#   3. optionally builds the Windows payload, so a tree that no longer compiles is
+#      never committed
+#   4. commits the refreshed source — as a pull request, straight to main, or not at
+#      all (dry run)
+#
+# The 134 MB executable is git-ignored and never committed; use
+# "Republish lyrics app payload (manual)" to refresh the release asset.
+on:
+  workflow_dispatch:
+    inputs:
+      delivery:
+        description: Where the synced source goes
+        required: true
+        default: direct-push
+        type: choice
+        options:
+          - direct-push
+          - pull-request
+          - dry-run
+      verify_build:
+        description: Build the Windows payload to prove the refreshed tree compiles
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: lyrics-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync source
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Read the commit currently vendored
+        id: before
+        shell: bash
+        run: |
+          set -euo pipefail
+          from=$(sed -n 's/^Commit: //p' vendor/163MusicLyrics-src/UPSTREAM.txt)
+          test -n "$from"
+          echo "commit=$from" >> "$GITHUB_OUTPUT"
+          echo "Vendored commit: \`${from:0:7}\`"
+
+      - name: Sync upstream HEAD and replay patches
+        env:
+          # Only used by the GitHub API fallback when `git ls-remote` cannot reach
+          # upstream; also keeps the unauthenticated rate limit out of the way.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/build-lyrics-app.mjs --sync --source-only
+
+      - name: Detect changes
+        id: diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -A vendor/163MusicLyrics-src
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Already up to date; nothing to commit."
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          git diff --cached --stat
+
+      - name: Read the commit we synced to
+        if: steps.diff.outputs.changed == 'true'
+        id: after
+        shell: bash
+        run: |
+          set -euo pipefail
+          to=$(sed -n 's/^Commit: //p' vendor/163MusicLyrics-src/UPSTREAM.txt)
+          test -n "$to"
+          echo "commit=$to" >> "$GITHUB_OUTPUT"
+          echo "short=${to:0:7}" >> "$GITHUB_OUTPUT"
+
+      # A tree that does not compile must never reach the repository, so this runs
+      # before the commit rather than after it. The payload itself stays ignored.
+      - name: Build the payload to verify the tree
+        if: steps.diff.outputs.changed == 'true' && inputs.verify_build
+        run: node scripts/build-lyrics-app.mjs --force
+
+      - name: Commit the refreshed source
+        if: steps.diff.outputs.changed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          short="${{ steps.after.outputs.short }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -F - <<EOF
+          chore(lyrics): sync 163MusicLyrics to upstream ${short}
+
+          Refreshed vendor/163MusicLyrics-src to jitwxs/163MusicLyrics@${short} and
+          replayed patches/ (a drifted patch fails the run instead of shipping an
+          unpatched payload).
+
+          Compare: https://github.com/jitwxs/163MusicLyrics/compare/${{ steps.before.outputs.commit }}...${{ steps.after.outputs.commit }}
+
+          Rebuild the payload locally with \`pnpm lyrics:app\`; the release asset is
+          refreshed by the "Republish lyrics app payload (manual)" workflow.
+          EOF
+          git log -1 --stat
+
+      - name: Push to main
+        if: steps.diff.outputs.changed == 'true' && inputs.delivery == 'direct-push'
+        shell: bash
+        run: git push origin HEAD:main
+
+      - name: Open a pull request
+        if: steps.diff.outputs.changed == 'true' && inputs.delivery == 'pull-request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          short="${{ steps.after.outputs.short }}"
+          branch="lyrics-sync/upstream-${short}"
+          git checkout -b "$branch"
+          git push origin "$branch"
+          body=$(cat <<EOF
+          Refreshes the vendored 163MusicLyrics source to \`${short}\`.
+
+          - upstream: https://github.com/jitwxs/163MusicLyrics/compare/${{ steps.before.outputs.commit }}...${{ steps.after.outputs.commit }}
+          - patches in \`vendor/163MusicLyrics-src/patches/\` were replayed and still apply
+          - the Windows payload was built from this tree, so it compiles
+          - the 134 MB executable is git-ignored and not part of this diff
+
+          Review the vendor diff, then merge. Workflows started by \`GITHUB_TOKEN\` do
+          not trigger CI, so merge and run CI manually if you want the full matrix.
+          EOF
+          )
+          gh pr create --base main --head "$branch" \
+            --title "chore(lyrics): sync 163MusicLyrics to upstream ${short}" \
+            --body "$body"
+
+      - name: Summarize
+        if: always()
+        shell: bash
+        env:
+          CHANGED: ${{ steps.diff.outputs.changed }}
+          DELIVERY: ${{ inputs.delivery }}
+          VERIFY: ${{ inputs.verify_build }}
+          FROM: ${{ steps.before.outputs.commit }}
+          TO: ${{ steps.after.outputs.commit }}
+        run: |
+          {
+            echo "## 163MusicLyrics sync"
+            echo
+            if [ -z "$CHANGED" ]; then
+              echo "The sync did not reach the diff step; see the failed step above."
+            elif [ "$CHANGED" != "true" ]; then
+              echo "Vendored source already matches upstream HEAD (\`${FROM:0:7}\`) — nothing to do."
+            else
+              echo "| | |"
+              echo "|---|---|"
+              echo "| From | \`${FROM:0:7}\` |"
+              echo "| To | \`${TO:0:7}\` |"
+              echo "| Delivery | ${DELIVERY} |"
+              echo "| Payload build | ${VERIFY} |"
+              echo
+              echo "Compare: https://github.com/jitwxs/163MusicLyrics/compare/${FROM}...${TO}"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

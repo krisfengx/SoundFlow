@@ -200,6 +200,7 @@ corepack pnpm test:frontend && corepack pnpm build  # 前端测试 + 构建
 - **可执行文件不入库**：`pnpm lyrics:app` 用项目内 .NET SDK 从上面的源码构建 `vendor/163MusicLyrics/win-x64/MusicLyricApp.exe`（134 MB，已被忽略）；SDK 与 NuGet 缓存也在 `vendor/`，不写系统盘。当前只提供 Windows 版。
 - **打包**：Windows 发布流程构建程序后**复制进每个便携包**（`<包根>/vendor/163MusicLyrics/win-x64`），并把它作为独立 release 资产 `MusicLyricApp-win-x64.exe`（带 `.sha256`）发布；本地打 NSIS 用 `pnpm lyrics:build`（安装后位于 `_up_/vendor/163MusicLyrics/win-x64`）。
 - **更新**：`pnpm lyrics:sync`（拉取上游 HEAD → 覆盖源码目录 → 刷新 `UPSTREAM.txt` 的 commit → 自动重放 `patches/`）→ 审阅 diff → `pnpm lyrics:app` → `pnpm lyrics:build`。整个过程是一个可读的提交，不靠“拉最新分支”这种不可复现的做法。
+- **一键同步**：`Actions → Sync 163MusicLyrics upstream → Run workflow`。CI 做同一件事：同步源码、重放补丁、**先编译载荷证明能编过**，再把结果提交成 PR、直接推到 `main`，或只做 dry-run 不提交；补丁上下文漂移会直接失败，不会悄悄发一份没打补丁的产物。同样**只能手动触发**，不占日常 Actions 额度。
 - **本地补丁**：`vendor/163MusicLyrics-src/patches/*.mjs` 在每次同步后自动应用（已应用过会自动跳过），目前只有一条：启动时的更新检查失败不再弹模态框。
 - **已发布载荷**：`.github/workflows/lyrics-app-release.yml` **只能手动触发**（不会随 push/tag 自动运行），把 exe 与 `.sha256` 作为 release 资产上传；需要时用 `pnpm lyrics:from-release <tag>` 取用，走固定下载地址、**不调用 api.github.com**。
 

@@ -18,3 +18,7 @@ Updating (single commit, review the diff, then rebuild):
   pnpm lyrics:sync     # re-download upstream HEAD, replay patches/, refresh this file
   pnpm lyrics:app      # rebuild vendor/163MusicLyrics/win-x64/
   pnpm lyrics:build    # package the installer
+
+The same sync runs in CI: Actions → "Sync 163MusicLyrics upstream" → Run workflow.
+It refreshes this tree, builds the payload to prove the tree compiles, and then
+commits the source (directly or as a pull request).

@@ -18,6 +18,10 @@
  *   node scripts/build-lyrics-app.mjs                  build the payload
  *   node scripts/build-lyrics-app.mjs --sync           fetch upstream HEAD, replay
  *                                                      patches, then build
+ *   node scripts/build-lyrics-app.mjs --sync --source-only
+ *                                                      fetch upstream HEAD and replay
+ *                                                      patches, but never build; used
+ *                                                      by the lyrics-sync workflow
  *   node scripts/build-lyrics-app.mjs --check          report source + payload state
  *   node scripts/build-lyrics-app.mjs --force          rebuild an existing payload
  *   node scripts/build-lyrics-app.mjs --public         also write the upload asset
@@ -68,6 +72,7 @@ function flagValue(name) {
 const mode = {
   check: args.includes('--check'),
   sync: args.includes('--sync'),
+  sourceOnly: args.includes('--source-only'),
   force: args.includes('--force'),
   public: args.includes('--public'),
   releaseTag: flagValue('--from-release'),
@@ -79,14 +84,38 @@ function log(message) {
 
 // ---------------------------------------------------------------- upstream
 
-function upstreamCommit() {
+/**
+ * Resolve upstream HEAD.
+ *
+ * `git ls-remote` is the cheapest route but it goes through git's own TLS stack,
+ * which on some Windows setups (schannel behind a local proxy) fails while plain
+ * HTTPS works. Fall back to the GitHub API so a sync does not depend on that.
+ */
+async function upstreamCommit() {
   try {
-    const output = execFileSync('git', ['ls-remote', `${upstreamRepo}.git`, 'HEAD'], { encoding: 'utf8' })
+    const output = execFileSync('git', ['ls-remote', `${upstreamRepo}.git`, 'HEAD'], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+    })
     const line = output.trim().split('\n')[0] || ''
-    return line.split(/\s+/)[0] || ''
+    const commit = line.split(/\s+/)[0] || ''
+    if (commit) return commit
   } catch (error) {
-    throw new Error(`无法读取上游提交: ${error instanceof Error ? error.message : error}`)
+    log(`git ls-remote 失败，改用 GitHub API（${error instanceof Error ? error.message.split('\n')[0] : error}）`)
   }
+
+  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || ''
+  const response = await fetch('https://api.github.com/repos/jitwxs/163MusicLyrics/commits/HEAD', {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'soundflow-lyrics-sync',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+  if (!response.ok) throw new Error(`无法读取上游提交: HTTP ${response.status}`)
+  const data = await response.json()
+  const commit = typeof data?.sha === 'string' ? data.sha : ''
+  if (!commit) throw new Error('无法读取上游提交: 响应缺少 sha')
+  return commit
 }
 
 function writeUpstreamFile(commit) {
@@ -110,6 +139,10 @@ Updating (single commit, review the diff, then rebuild):
   pnpm lyrics:sync     # re-download upstream HEAD, replay patches/, refresh this file
   pnpm lyrics:app      # rebuild vendor/163MusicLyrics/win-x64/
   pnpm lyrics:build    # package the installer
+
+The same sync runs in CI: Actions → "Sync 163MusicLyrics upstream" → Run workflow.
+It refreshes this tree, builds the payload to prove the tree compiles, and then
+commits the source (directly or as a pull request).
 `, 'utf8')
 }
 
@@ -220,7 +253,7 @@ async function applyPatches() {
 }
 
 async function syncSource() {
-  const commit = upstreamCommit()
+  const commit = await upstreamCommit()
   if (!commit) throw new Error('未能解析上游提交')
   const archive = join(vendor, 'upstream-source.zip')
   await download(`https://codeload.github.com/jitwxs/163MusicLyrics/zip/${commit}`, archive)
@@ -377,6 +410,14 @@ async function main() {
     process.exit(report() ? 0 : 1)
   }
   if (mode.sync) await syncSource()
+  // --source-only stops before any .NET work: the lyrics-sync workflow commits the
+  // refreshed tree first and validates the build as a separate step, so a missing
+  // payload on a fresh clone is not treated as a failure here.
+  if (mode.sourceOnly) {
+    if (!existsSync(projectFile)) throw new Error('同步后仍缺少 MusicLyricApp.csproj')
+    log('source-only: payload skipped')
+    return
+  }
   if (!existsSync(projectFile)) {
     throw new Error('缺少 vendor/163MusicLyrics-src，请先执行 pnpm lyrics:sync')
   }
