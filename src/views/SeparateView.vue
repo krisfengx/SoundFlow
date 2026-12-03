@@ -173,7 +173,7 @@ const WINDOWS_RESERVED_FILENAMES = new Set([
   ...Array.from({ length: 9 }, (_, index) => `LPT${index + 1}`),
 ])
 const MAX_FILENAME_PART_BYTES = 200
-const PREVIEW_AUDIO_CACHE_LIMIT = 8
+const PREVIEW_AUDIO_CACHE_LIMIT = 4
 let unlistenDragDrop: UnlistenFn | null = null
 
 const formatOptions = [

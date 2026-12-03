@@ -80,7 +80,9 @@ export function createPreviewChunkReader(context: BaseAudioContext) {
 export const PREVIEW_CHUNK_SECONDS = 4
 const START_LEAD = 0.06
 const PREFETCH_SECONDS = 12
-const CACHE_BYTES = 64 * 1024 * 1024
+// Decoded preview buffers are float32 PCM: 4s per chunk, so 32 MB holds roughly
+// 24 stereo chunks. Smaller cap trades a little re-decoding for lower steady-state RSS.
+const CACHE_BYTES = 32 * 1024 * 1024
 
 export type TimelineAudioClip = { clip: EditorClip; source: EditorSource; output: AudioNode }
 /** null is a successful EOF result; decoder and PCM validation failures reject. */

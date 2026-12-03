@@ -58,8 +58,7 @@
     "g2pflow",
     "jieba",
     "pycryptodome",
-    "pykakasi",
-    "qwen-fa-ultra"
+    "pykakasi"
   ],
   "lyricsOptionalWheels": [
     "https://hf-mirror.com/17slever17/Qwen3-ForcedAligner-Ultra/resolve/main/companion/dist/qwen_fa_ultra-0.1.1-py3-none-any.whl",
