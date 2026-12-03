@@ -1,7 +1,7 @@
 <!-- markdownlint-disable MD013 MD033 MD041 -->
 
 <p align="center">
-  <img src="./src/assets/app-logo-unified.png" alt="SoundFlow" width="120" />
+  <img src="./src/assets/app-logo-symbol.png" alt="SoundFlow" width="120" />
 </p>
 
 <h1 align="center">SoundFlow</h1>
