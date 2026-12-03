@@ -1,6 +1,6 @@
 Source: https://github.com/jitwxs/163MusicLyrics
-Commit: 883e3c2507d4fa8144e531a7e9f8df7636bf53d0
-Synced: 2026-11-29
+Commit: 91bb32e0cbb3f89ab3cbdbbfe0995a68bee2cfb8
+Synced: 2026-12-03
 License: Apache-2.0 (upstream LICENSE is included next to this file)
 
 Scope: cross-platform/MusicLyricApp only. archive-winform/, MusicLyricApp.Tests/
