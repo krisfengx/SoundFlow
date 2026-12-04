@@ -41,11 +41,27 @@ export default defineConfig({
   clearScreen: false,
   optimizeDeps: {
     entries: ['index.html'],
+    // Pre-bundle the heavy shell dependencies during server start instead of on the
+    // first browser request. Without this the very first window load after a cache
+    // reset pays for the whole dependency scan and looks like a slow app start.
+    include: ['vue', 'vue-router', 'pinia', 'vue-i18n', 'naive-ui', '@vicons/ionicons5', '@comfyorg/litegraph'],
     exclude: ['@tauri-apps/api', '@tauri-apps/plugin-dialog', '@tauri-apps/plugin-shell', '@tauri-apps/plugin-process', '@tauri-apps/plugin-updater', '@tauri-apps/plugin-store'],
   },
   server: {
     port: 1420,
     strictPort: true,
     watch: { ignored: devIgnoredRoots.flatMap(directory => [directory, `${directory}/**`]) },
+    // Warm the shell module graph in the background so the webview's first request is
+    // served from an already transformed graph. Runs in parallel with the app launch.
+    warmup: {
+      clientFiles: [
+        './src/main.ts',
+        './src/App.vue',
+        './src/router/*.ts',
+        './src/stores/*.ts',
+        './src/views/*.vue',
+        './src/components/**/*.vue',
+      ],
+    },
   },
 })

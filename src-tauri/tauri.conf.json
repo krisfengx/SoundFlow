@@ -19,8 +19,7 @@
         "minHeight": 680,
         "decorations": true,
         "transparent": false,
-        "visible": false,
-        "additionalBrowserArgs": "--disable-background-networking --disable-component-update --disable-default-apps --disable-domain-reliability --disable-extensions --disable-sync --no-first-run --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,BackForwardCache,MediaRouter,OptimizationHints,InterestFeedContentSuggestions"
+        "visible": false
       }
     ],
     "security": {
