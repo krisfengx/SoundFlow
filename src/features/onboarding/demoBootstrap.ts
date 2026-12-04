@@ -83,6 +83,7 @@ export async function bootstrapTutorial() {
   guide.start()
   await router.isReady()
   application.mount('#app')
+  document.getElementById('sf-boot')?.remove()
   await nextTick()
   window.parent.postMessage({ type: 'pymss-tutorial-ready' }, '*')
   document.querySelectorAll('[data-tauri-drag-region]').forEach(element => element.removeAttribute('data-tauri-drag-region'))

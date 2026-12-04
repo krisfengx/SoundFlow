@@ -93,6 +93,26 @@ struct DebugRuntimeBackup {
 
 const DEBUG_RUNTIME_MAX_FILE_BYTES: usize = 256 * 1024;
 
+/// Show the main window as soon as the static shell has been parsed.
+///
+/// The window is created hidden so an unpainted rectangle is never on screen.
+/// `index.html` calls this from an inline script once its boot skeleton is in the
+/// DOM, which makes the first frame the loading state rather than an empty window
+/// that only appears after the whole module graph has loaded. Kept idempotent: the
+/// page-load handler and the startup watchdog call the same reveal path.
+#[tauri::command]
+pub fn reveal_main_window(window: tauri::WebviewWindow) -> AppResult<()> {
+    if !cfg!(target_os = "macos") {
+        window
+            .set_decorations(false)
+            .map_err(|error| AppError::Worker(error.to_string()))?;
+    }
+    window.show().map_err(|error| AppError::Worker(error.to_string()))?;
+    let _ = window.set_focus();
+    crate::session_log::early("INFO", "app.window_revealed", "main window shown");
+    Ok(())
+}
+
 #[tauri::command]
 pub fn get_build_info() -> BuildInfo {
     BuildInfo {

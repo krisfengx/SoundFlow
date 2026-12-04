@@ -76,7 +76,13 @@ fn main() {
         .register_uri_scheme_protocol("pymss-plugin", |ctx, request| {
             plugin_views::serve_view(ctx.app_handle(), &request)
         })
-        .on_page_load(|webview, _payload| {
+        .on_page_load(|webview, payload| {
+            // The inline shell in index.html reveals the window as soon as its boot
+            // skeleton is painted, so this is only the fallback for a page that never
+            // runs that script (error pages, third-party shells).
+            if payload.event() != tauri::webview::PageLoadEvent::Finished {
+                return;
+            }
             let window = webview.window();
             if !cfg!(target_os = "macos") {
                 let _ = window.set_decorations(false);
@@ -119,6 +125,23 @@ fn main() {
             let _ = session_log::init_session_log(app.handle());
             python::worker::recover_audio_output_temps(app.handle());
             tray::setup(app.handle())?;
+            // Watchdog: the window is created hidden and normally revealed by the
+            // inline script in index.html. If that call never arrives (a broken
+            // bridge, a replaced shell), show it anyway instead of leaving the app
+            // running with no visible surface.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(3000));
+                let Some(window) = handle.get_webview_window("main") else { return };
+                if window.is_visible().unwrap_or(false) {
+                    return;
+                }
+                if !cfg!(target_os = "macos") {
+                    let _ = window.set_decorations(false);
+                }
+                let _ = window.show();
+                let _ = window.set_focus();
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -184,6 +207,7 @@ fn main() {
             commands::app_cmd::cancel_editor_recording,
             commands::app_cmd::discard_editor_recording,
             commands::app_cmd::get_build_info,
+            commands::app_cmd::reveal_main_window,
             commands::app_cmd::get_audio_metadata,
             commands::app_cmd::get_model_info,
             commands::app_cmd::get_model_storage_summary,

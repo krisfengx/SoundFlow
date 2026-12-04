@@ -34,6 +34,9 @@ async function bootstrap() {
 
   const mounted = () => {
     if (!document.querySelector('#app')?.hasChildNodes()) app.mount('#app')
+    // The boot skeleton from index.html sits outside #app so it cannot satisfy the
+    // "already mounted" guard above. Once the shell exists it has done its job.
+    document.getElementById('sf-boot')?.remove()
   }
 
   // Mount the shell before optional persistence/runtime probes. A standalone
