@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#232C74"/>
+      <stop offset="1" stop-color="#0C1030"/>
+    </linearGradient>
+    <linearGradient id="earL" x1="0.2" y1="1" x2="0.8" y2="0">
+      <stop offset="0" stop-color="#2A63F5"/>
+      <stop offset="1" stop-color="#7FE8FF"/>
+    </linearGradient>
+    <linearGradient id="earR" x1="0.2" y1="1" x2="0.8" y2="0">
+      <stop offset="0" stop-color="#7B3BFF"/>
+      <stop offset="1" stop-color="#E3C0FF"/>
+    </linearGradient>
+    <linearGradient id="band" x1="0" y1="0.2" x2="1" y2="0.8">
+      <stop offset="0" stop-color="#3B7BFF"/>
+      <stop offset="0.5" stop-color="#7FE8FF"/>
+      <stop offset="1" stop-color="#9A5BFF"/>
+    </linearGradient>
+    <linearGradient id="cupL" x1="0.2" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#5FBEFF"/>
+      <stop offset="1" stop-color="#1740A8"/>
+    </linearGradient>
+    <linearGradient id="cupR" x1="0.2" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#A98BFF"/>
+      <stop offset="1" stop-color="#3A1A96"/>
+    </linearGradient>
+    <linearGradient id="note" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFD98A"/>
+      <stop offset="1" stop-color="#F0821F"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="1024" height="1024" rx="228" fill="url(#bg)"/>
+
+  <path d="M232 512 L296 132 L482 392 Z" fill="url(#earL)"/>
+  <path d="M792 512 L728 132 L542 392 Z" fill="url(#earR)"/>
+
+  <path d="M196 604 A 316 336 0 0 1 828 604" fill="none" stroke="url(#band)" stroke-width="124" stroke-linecap="round"/>
+
+  <rect x="74" y="424" width="224" height="344" rx="112" fill="url(#cupL)"/>
+  <rect x="726" y="424" width="224" height="344" rx="112" fill="url(#cupR)"/>
+
+  <ellipse cx="470" cy="704" rx="98" ry="76" transform="rotate(-16 470 704)" fill="url(#note)"/>
+  <rect x="544" y="374" width="46" height="336" rx="23" fill="url(#note)"/>
+  <path d="M590 374 C664 420 682 494 662 578 C650 522 620 486 590 470 Z" fill="url(#note)"/>
+</svg>

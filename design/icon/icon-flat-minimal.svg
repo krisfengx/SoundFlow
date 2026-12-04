@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect x="0" y="0" width="1024" height="1024" rx="208" fill="#F8FAFF"/>
+  <rect x="8" y="8" width="1008" height="1008" rx="200" fill="none" stroke="#C3D0E8" stroke-width="16"/>
+
+  <!-- 猫耳 -->
+  <path d="M260 316 L332 140 Q344 116 368 132 L472 252 Z" fill="#0EA5E9"/>
+  <path d="M552 252 L656 132 Q680 116 692 140 L764 316 Z" fill="#8B5CF6"/>
+  <path d="M306 288 L348 184 L410 252 Z" fill="#F8FAFF"/>
+  <path d="M614 252 L676 184 L718 288 Z" fill="#F8FAFF"/>
+
+  <!-- 头梁 -->
+  <path d="M208 536 A 304 350 0 0 1 816 536" fill="none" stroke="#2563EB" stroke-width="68" stroke-linecap="round"/>
+
+  <!-- 耳罩 -->
+  <rect x="140" y="500" width="208" height="304" rx="96" fill="#3B82F6"/>
+  <rect x="676" y="500" width="208" height="304" rx="96" fill="#7C3AED"/>
+  <ellipse cx="244" cy="652" rx="56" ry="92" fill="#DBEAFE"/>
+  <ellipse cx="780" cy="652" rx="56" ry="92" fill="#EDE9FE"/>
+
+  <!-- 波形：声音 / 分离 / 流动 -->
+  <rect x="412" y="604" width="36" height="112" rx="18" fill="#22D3EE"/>
+  <rect x="460" y="564" width="36" height="192" rx="18" fill="#3B82F6"/>
+  <rect x="508" y="524" width="36" height="272" rx="18" fill="#8B5CF6"/>
+  <rect x="556" y="564" width="36" height="192" rx="18" fill="#F472B6"/>
+  <rect x="604" y="604" width="36" height="112" rx="18" fill="#A78BFA"/>
+</svg>
