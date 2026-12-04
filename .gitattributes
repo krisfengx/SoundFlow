@@ -30,3 +30,11 @@
 *.rmeta binary
 *.pyc binary
 *.wasm binary
+
+# GitHub language stats: third-party payloads, the bundled interpreter and build
+# output are not our source. `vendor/` is already excluded by linguist's default
+# rules; these entries keep the stats honest if any of these paths ever get
+# committed by accident.
+python-runtime/** linguist-vendored
+vendor/** linguist-vendored
+dist/** linguist-generated
