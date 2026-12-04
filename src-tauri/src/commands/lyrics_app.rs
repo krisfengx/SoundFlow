@@ -34,6 +34,11 @@ pub struct LyricsAppStatus {
     pid: Option<u32>,
     exe_path: Option<String>,
     exe_source: String,
+    /// Version resource of the bundled executable, e.g. `8.1.0`.
+    ///
+    /// Read from the payload itself instead of a checked-in constant so replacing
+    /// `vendor/163MusicLyrics/` with a newer upstream build stays truthful.
+    version: Option<String>,
     data_dir: String,
     settings_path: String,
     /// Bytes of the executable, used by the page to show the payload size.
@@ -200,6 +205,7 @@ fn status_payload(app: &AppHandle, exe: Option<(PathBuf, &'static str)>) -> AppR
         .and_then(|(path, _)| fs::metadata(path).ok())
         .map(|meta| meta.len())
         .unwrap_or(0);
+    let version = exe.as_ref().and_then(|(path, _)| exe_version(path));
     Ok(LyricsAppStatus {
         available: exe.is_some(),
         running: is_running(),
@@ -209,10 +215,82 @@ fn status_payload(app: &AppHandle, exe: Option<(PathBuf, &'static str)>) -> AppR
             .as_ref()
             .map(|(_, source)| (*source).to_string())
             .unwrap_or_else(|| "missing".to_string()),
+        version,
         data_dir: data.to_string_lossy().to_string(),
         settings_path: settings_path.to_string_lossy().to_string(),
         size_bytes,
     })
+}
+
+/// `major.minor.patch` from the payload's version resource, if it carries one.
+///
+/// The page used to hard-code the upstream version, which silently went stale the
+/// moment the payload was updated. Reading the executable keeps the fact next to
+/// the artifact it describes, including after a manual `vendor/163MusicLyrics` swap.
+#[cfg(windows)]
+fn exe_version(path: &Path) -> Option<String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
+    };
+
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut handle = 0u32;
+    // SAFETY: `wide` is NUL-terminated and outlives the call.
+    let size = unsafe { GetFileVersionInfoSizeW(wide.as_ptr(), &mut handle) };
+    if size == 0 {
+        return None;
+    }
+    let mut block = vec![0u8; size as usize];
+    // SAFETY: `block` has exactly the size the previous call reported.
+    let loaded = unsafe { GetFileVersionInfoW(wide.as_ptr(), 0, size, block.as_mut_ptr().cast()) };
+    if loaded == 0 {
+        return None;
+    }
+    let mut fixed: *mut core::ffi::c_void = std::ptr::null_mut();
+    let mut fixed_len = 0u32;
+    let root = [b'\\' as u16, 0];
+    // SAFETY: both buffers are valid for the duration of the call.
+    let queried =
+        unsafe { VerQueryValueW(block.as_ptr().cast(), root.as_ptr(), &mut fixed, &mut fixed_len) };
+    // VS_FIXEDFILEINFO is 13 DWORDs; a shorter block cannot hold a version.
+    if queried == 0 || fixed.is_null() || fixed_len < 52 {
+        return None;
+    }
+    // SAFETY: the API reported at least 52 readable bytes at `fixed`.
+    let fields = unsafe { std::slice::from_raw_parts(fixed as *const u32, 13) };
+    if fields[0] != 0xFEEF_04BD {
+        return None;
+    }
+    let major = fields[2] >> 16;
+    let minor = fields[2] & 0xFFFF;
+    let patch = fields[3] >> 16;
+    Some(format!("{major}.{minor}.{patch}"))
+}
+
+#[cfg(not(windows))]
+fn exe_version(_path: &Path) -> Option<String> {
+    None
+}
+
+#[cfg(all(windows, test))]
+mod version_tests {
+    use super::exe_version;
+
+    /// Guards the `VS_FIXEDFILEINFO` offsets against the payload we actually ship.
+    #[test]
+    fn reads_version_resource_of_bundled_payload() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../vendor/163MusicLyrics/win-x64/MusicLyricApp.exe");
+        if !path.is_file() {
+            return;
+        }
+        let version = exe_version(&path).expect("payload carries a version resource");
+        let parts: Vec<&str> = version.split('.').collect();
+        assert_eq!(parts.len(), 3, "expected major.minor.patch, got {version}");
+        assert!(parts.iter().all(|part| part.parse::<u32>().is_ok()), "got {version}");
+        assert!(parts[0].parse::<u32>().unwrap() >= 8, "got {version}");
+    }
 }
 
 fn is_running() -> bool {

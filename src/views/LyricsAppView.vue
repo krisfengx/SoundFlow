@@ -23,6 +23,7 @@ type LyricsAppStatus = {
   pid?: number | null
   exePath?: string | null
   exeSource: string
+  version?: string | null
   dataDir: string
   settingsPath: string
   sizeBytes: number
@@ -143,7 +144,7 @@ onMounted(() => {
       <div class="lyrics-app-grid">
         <n-card size="small" :title="t('lyricsApp.appCard')">
           <dl class="lyrics-app-facts">
-            <div><dt>{{ t('lyricsApp.version') }}</dt><dd>v8.0</dd></div>
+            <div><dt>{{ t('lyricsApp.version') }}</dt><dd>{{ status?.version ? `v${status.version}` : '—' }}</dd></div>
             <div><dt>{{ t('lyricsApp.size') }}</dt><dd>{{ sizeText }}</dd></div>
             <div><dt>{{ t('lyricsApp.source') }}</dt><dd>{{ status?.exeSource || '—' }}</dd></div>
             <div><dt>{{ t('lyricsApp.pid') }}</dt><dd>{{ status?.pid ?? '—' }}</dd></div>
