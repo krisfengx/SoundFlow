@@ -37,7 +37,12 @@ async function bootstrap(capabilities) {
   const context = vm.createContext({
     createLogger: () => ({ warn() {}, error() {} }), createPinia: () => ({}),
     createApp: () => application, App: {}, router: {}, i18n: {},
-    window: { addEventListener() {} }, document: { querySelector: () => ({ hasChildNodes: () => false }) },
+    window: { addEventListener() {} },
+    document: {
+      querySelector: () => ({ hasChildNodes: () => false }),
+      // The boot skeleton lives outside #app and is removed after mount.
+      getElementById: () => null,
+    },
     useSettingsStore: () => ({ initialize: async () => {} }),
     useAppStore: () => appState, useUpdateStore: () => updates,
     isTauriRuntime: () => false, isMainTaskOwner: () => true,
