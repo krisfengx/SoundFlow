@@ -187,5 +187,6 @@ vendor/163MusicLyrics-src/**/obj/
 
 # Icon candidate sheets: reference artwork for picking a direction, not shipped.
 src-tauri/icons_select/
-design/icon/icon-*-source.png
-!design/icon/icon-final-source.png
+
+# Design scratch space: icon explorations and UI prototypes, kept out of the repo.
+design/
