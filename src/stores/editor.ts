@@ -14,6 +14,7 @@ import {
 } from '@/utils/editorClips'
 import { registerWindowCloseGuard, WindowClosePersistenceError } from '@/utils/windowCloseGuards'
 import { isTauriRuntime } from '@/utils/appStore'
+import { invalidateWaveformDetail } from '@/utils/editorWaveformDetail'
 import type { SeparationTask, StemOutput } from '@/stores/task'
 import { isAudioOutput } from '@/utils/stemOutputs'
 import type {
@@ -1710,6 +1711,8 @@ export const useEditorStore = defineStore('editor', () => {
         pickedPath: resolvedPath,
       },
     })
+    // The file behind the old path changed, so its cached detailed peaks are stale.
+    invalidateWaveformDetail(source.path)
     session.value = normalizeSession(result.project)
     await hydratePeaksFromCache(session.value.id)
     hydrateSessionSourcesInBackground(session.value.id)

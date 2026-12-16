@@ -239,6 +239,8 @@ print('av', av.__version__)
 print('mlx', importlib.util.find_spec('mlx') is not None)
 PY
 PYTHONDONTWRITEBYTECODE=1 runtime_python "$(dirname "$0")/../python/runtime_audio_probe.py" --check-core
+# 核心 API 之外还要确认插件 API 齐全：插件市场随包发布，缺 API 的运行时装上去也跑不起来。
+PYTHONDONTWRITEBYTECODE=1 runtime_python "$(dirname "$0")/verify-pymss-plugin-api.py"
 bash "$(dirname "$0")/prune-python-runtime.sh" "$RUNTIME_DIR" --keep-venv
 runtime_python -m pip --version
 verify_bootstrap_runtime

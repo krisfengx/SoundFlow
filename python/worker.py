@@ -1,10 +1,21 @@
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
 
-from worker_protocol import debug_log, emit_error, load_payload, protocol_logging
+from worker_cancel import (
+    TaskCancelled,
+    cancellation_requested,
+    finish_device_work,
+    watch as watch_cancellation,
+)
+from worker_protocol import bind_request_id, debug_log, emit, emit_error, load_payload, protocol_logging
 from worker_proxy import ProxyConfigError, configure_process_proxy, load_proxy_config, parse_proxy_config
+
+# Exit code Studio treats as "the task stopped because it was asked to", never as a crash.
+CANCELLED_EXIT_CODE = 130
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -167,14 +178,105 @@ def run_command(command: str, payload: dict) -> int:
     if command == "lyrics_model_download":
         from worker_lyrics_models import cmd_lyrics_model_download
         return cmd_lyrics_model_download(payload)
+    if command == "karaoke":
+        from worker_karaoke import cmd_karaoke
+        return cmd_karaoke(payload)
     return emit_error("UNKNOWN_COMMAND", f"Unknown command: {command}")
 
 
+def _reset_catalog_caches() -> None:
+    """Drop the cached model catalog so a resident process sees edits made by other commands.
+
+    Studio keeps one `infer` worker alive between files. While it idles, other commands can add,
+    import, relink or delete models, so the index this process resolved for the previous file may
+    already describe a catalog that no longer exists. Re-reading it costs milliseconds; a stale
+    entry costs an inference run.
+    """
+    try:
+        from worker_models import _model_catalog_path, _model_index, load_model_catalog
+    except Exception:
+        # A broken environment is reported by the command that needs models, not here.
+        return
+    for cached in (load_model_catalog, _model_index, _model_catalog_path):
+        clear = getattr(cached, "cache_clear", None)
+        if callable(clear):
+            clear()
+
+
+def _run_infer(payload: dict) -> int:
+    with protocol_logging("infer", task_id=payload.get("taskId"), job_id=payload.get("jobId")):
+        return run_command("infer", payload)
+
+
+def serve() -> int:
+    """Serve `infer` requests from stdin and keep the process (and its imports) warm.
+
+    One JSON object per line: ``{"requestId": ..., "command": "infer", "payload": {...}}``.
+    The loop only reports ``command_finished`` so Studio can tell "this request is over" from
+    "this process is gone"; the terminal task events still come from the command itself.
+    """
+    # What survives between files here is the interpreter, the imported runtime and whatever the
+    # accelerator keeps initialised. The model weights do NOT: `cmd_infer` closes its separator in
+    # `finally`, and nothing in this repository or the installed pymss reads this variable yet.
+    # It is still set so that a kernel-side opt-in can pick it up without another change here.
+    os.environ["PYMSS_STUDIO_KEEP_MODEL"] = "1"
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        try:
+            message = json.loads(line)
+            request_id = message.get("requestId") if isinstance(message, dict) else None
+            if not isinstance(request_id, str) or not request_id.strip():
+                raise ValueError("Missing inference request ID")
+            raw_payload = message.get("payload")
+            payload = raw_payload if isinstance(raw_payload, dict) else {}
+            command = message.get("command")
+        except (AttributeError, TypeError, ValueError) as exc:
+            emit_error("INVALID_REQUEST", f"Malformed worker request: {exc}")
+            emit("command_finished", {"code": 1})
+            return 1
+        _reset_catalog_caches()
+        with bind_request_id(request_id):
+            if command != "infer":
+                emit_error("UNKNOWN_COMMAND", f"Unknown command: {command}")
+                emit("command_finished", {"code": 1})
+                return 1
+            watch_cancellation(payload)
+            try:
+                code = _run_infer(payload)
+            except TaskCancelled:
+                # A request that was cancelled mid-chunk can leave the accelerator context in an
+                # unknown state, and the model may still be part-way through queued work. Stop
+                # serving instead of handing that state to the next file: Studio starts a fresh
+                # resident process on the next request (which is also what a one-shot worker did).
+                debug_log("worker.cancelled", command="infer")
+                finish_device_work()
+                return CANCELLED_EXIT_CODE
+            except Exception as exc:
+                import traceback
+
+                debug_log("worker.exception", command="infer", error=str(exc))
+                emit_error("UNKNOWN_ERROR", str(exc), traceback.format_exc())
+                # Same reason: never keep serving from a process whose state we cannot trust.
+                return 1
+            if cancellation_requested():
+                # Cancelled after the last progress report, while outputs were being written.
+                finish_device_work()
+                return CANCELLED_EXIT_CODE
+            debug_log("worker.serve.finished", command="infer", code=code)
+            emit("command_finished", {"code": code})
+    # stdin closed: the parent is gone or is retiring this process.
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) > 1 and argv[1] == "serve":
+        return serve()
     args = parse_args(argv)
     debug_log("worker.start", command=args.command)
     try:
         payload = load_payload(args.payload)
+        watch_cancellation(payload)
         debug_log("worker.payload", command=args.command, hasPayload=bool(args.payload))
         with protocol_logging(
             args.command,
@@ -182,7 +284,15 @@ def main(argv: list[str]) -> int:
             job_id=payload.get("jobId"),
             batch=isinstance(payload.get("tasks"), list) and bool(payload["tasks"]),
         ):
-            code = run_command(args.command, payload)
+            try:
+                code = run_command(args.command, payload)
+            except TaskCancelled:
+                # Rust already records the cancel request as this task's terminal state and
+                # notifies the UI, so exiting quietly here is the whole protocol: emitting a
+                # task_cancelled event would make the frontend handle it twice.
+                debug_log("worker.cancelled", command=args.command)
+                finish_device_work()
+                return CANCELLED_EXIT_CODE
         debug_log("worker.exit", command=args.command, code=code)
         return code
     except ProxyConfigError as exc:

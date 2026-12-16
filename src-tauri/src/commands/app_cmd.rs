@@ -5,8 +5,9 @@ use crate::model_dir_migration::{
     StartModelDirMigrationRequest,
 };
 use crate::python::worker::{
-    bundled_bin_dirs, cleanup_editor_export_temp_files, editor_export_task_token, run_worker_once,
-    run_worker_with_payload, spawn_worker_background, kill_process_tree,
+    bundled_bin_dirs, cleanup_editor_export_temp_files, editor_export_task_token, release_cancel_request,
+    run_worker_once, run_worker_with_payload, spawn_worker_background, kill_process_tree,
+    COOPERATIVE_CANCEL_TIMEOUT,
 };
 use crate::session_log::{self, DebugLogContent, DebugLogInfo, DebugLogReport};
 use crate::state::{AppState, ProxySettings};
@@ -1068,6 +1069,27 @@ pub async fn start_lyrics(
         vec![("kind", "lyrics".to_string()), ("taskId", task_id.clone())],
     );
     spawn_worker_background(app, state, "lyrics", task_id.clone(), payload)?;
+    Ok(serde_json::json!({ "taskId": task_id, "started": true }))
+}
+
+#[tauri::command]
+pub async fn start_karaoke_task(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    payload: Value,
+) -> AppResult<Value> {
+    let task_id = payload
+        .get("taskId")
+        .and_then(Value::as_str)
+        .ok_or_else(|| AppError::Worker("missing taskId".into()))?
+        .to_string();
+    session_log::append(
+        &app,
+        "INFO",
+        "task.start_requested",
+        vec![("kind", "karaoke".to_string()), ("taskId", task_id.clone())],
+    );
+    spawn_worker_background(app, state, "karaoke", task_id.clone(), payload)?;
     Ok(serde_json::json!({ "taskId": task_id, "started": true }))
 }
 
@@ -2365,7 +2387,9 @@ pub async fn list_nodes(app: AppHandle) -> AppResult<Value> {
 pub async fn generate_waveform_peaks(app: AppHandle, payload: Value) -> AppResult<Value> {
     let mut payload = payload;
     if let Some(object) = payload.as_object_mut() {
-        if !object.contains_key("cacheDir") {
+        // Detailed blocks are answered from the file on demand and never cached, so asking for
+        // them must not create a peaks directory for a project that is not really in use.
+        if !object.contains_key("cacheDir") && !object.contains_key("detailBlocks") {
             let project_id = object
                 .get("projectId")
                 .and_then(Value::as_str)
@@ -2659,6 +2683,80 @@ pub async fn start_operation_task(
     Ok(serde_json::json!({ "taskId": task_id, "started": true }))
 }
 
+/// Waits for a cooperatively cancelled worker to exit, then force-kills it only on timeout.
+///
+/// Ending a process while GPU work is in flight makes the display driver reset the engine, which
+/// also drops the WebView's GPU device and blanks the window until it is recreated.
+fn watch_cooperative_exit(
+    app: &AppHandle,
+    child: &std::sync::Arc<std::sync::Mutex<std::process::Child>>,
+    pid: u32,
+    task_ids: &[String],
+    requests: &[PathBuf],
+) {
+    let deadline = std::time::Instant::now() + COOPERATIVE_CANCEL_TIMEOUT;
+    let mut exited = false;
+    loop {
+        match child.try_lock() {
+            // The reader thread holds the child while it blocks in wait(), which means the
+            // worker is still running and there is nothing to reap yet.
+            Ok(mut child) => match child.try_wait() {
+                Ok(Some(_)) | Err(_) => {
+                    exited = true;
+                    break;
+                }
+                Ok(None) => {}
+            },
+            Err(_) => {}
+        }
+        if std::time::Instant::now() >= deadline {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    if !exited {
+        // End the tree first: the reader thread is blocked in wait() holding the mutex and only
+        // returns once the process is gone.
+        kill_process_tree(pid);
+        if let Ok(mut child) = child.lock() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+    let state = app.state::<AppState>();
+    for request in requests {
+        release_cancel_request(&state, task_ids, request);
+    }
+}
+
+/// Waits for a cooperatively cancelled *request* on the resident inference process.
+///
+/// The process does not exit when one request ends, so the exit-based watchdog above would force
+/// kill the whole session after every cancellation. The request's own end (its terminal event, its
+/// `command_finished` line or its process dying) is the acknowledgement instead. Only a request
+/// that is still running after the timeout ends the resident session, because whatever state it is
+/// stuck in must not be handed to the next file.
+fn watch_resident_request(app: &AppHandle, task_ids: &[String], requests: &[PathBuf]) {
+    let deadline = std::time::Instant::now() + COOPERATIVE_CANCEL_TIMEOUT;
+    loop {
+        if task_ids
+            .iter()
+            .all(|task_id| crate::python::warm_infer::request_finished(task_id))
+        {
+            break;
+        }
+        if std::time::Instant::now() >= deadline {
+            crate::python::warm_infer::shutdown();
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let state = app.state::<AppState>();
+    for request in requests {
+        release_cancel_request(&state, task_ids, request);
+    }
+}
+
 fn cancel_task_sync(app: &AppHandle, state: &AppState, task_id: &str) -> bool {
     let task_id = task_id.to_string();
     if state
@@ -2698,16 +2796,60 @@ fn cancel_task_sync(app: &AppHandle, state: &AppState, task_id: &str) -> bool {
         if let Ok(mut cancelled) = state.cancelled_tasks.lock() {
             cancelled.extend(cancelled_task_ids.iter().cloned());
         }
-        if let Ok(mut child) = child.lock() {
-            let pid = child.id();
-            #[cfg(unix)]
-            if task_id.starts_with("plugin_manage_") {
-                // Plugin workers get a dedicated process group, including pip build children.
-                unsafe { libc::kill(-(pid as i32), libc::SIGKILL); }
+        // Inference workers stop at the next chunk boundary, so the display driver and the
+        // WebView's GPU device survive the cancellation. Plugin/runtime work keeps the old
+        // immediate kill: it has to take the pip process group down with it.
+        let mut cancel_requests: Vec<(String, PathBuf)> = Vec::new();
+        if !task_id.starts_with("plugin_manage_") {
+            if let Ok(requests) = state.cancel_requests.lock() {
+                for cancelled_task_id in &cancelled_task_ids {
+                    if let Some(path) = requests.get(cancelled_task_id) {
+                        cancel_requests.push((cancelled_task_id.clone(), path.clone()));
+                    }
+                }
             }
-            kill_process_tree(pid);
-            let _ = child.kill();
-            let _ = child.wait();
+        }
+        if cancel_requests.is_empty() {
+            if let Ok(mut child) = child.lock() {
+                let pid = child.id();
+                #[cfg(unix)]
+                if task_id.starts_with("plugin_manage_") {
+                    // Plugin workers get a dedicated process group, including pip build children.
+                    unsafe { libc::kill(-(pid as i32), libc::SIGKILL); }
+                }
+                kill_process_tree(pid);
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        } else {
+            // Ask the worker to stop and let a watchdog wait for it: this call returns at once,
+            // so the UI never blocks on a chunk that is still running.
+            let pid = child.lock().ok().map(|child| child.id());
+            for (_, path) in &cancel_requests {
+                let _ = std::fs::write(path, b"");
+            }
+            if let Some(pid) = pid {
+                // A resident inference process outlives its requests, so its cancellation is
+                // acknowledged by a finished request, not by an exited process.
+                let resident = state
+                    .resident_tasks
+                    .lock()
+                    .map(|resident| {
+                        cancel_requests.iter().any(|(id, _)| resident.contains(id))
+                    })
+                    .unwrap_or(false);
+                let watched_child = child.clone();
+                let watched_app = app.clone();
+                let watched_task_ids: Vec<String> = cancel_requests.iter().map(|(id, _)| id.clone()).collect();
+                let request_paths: Vec<PathBuf> = cancel_requests.iter().map(|(_, path)| path.clone()).collect();
+                std::thread::spawn(move || {
+                    if resident {
+                        watch_resident_request(&watched_app, &watched_task_ids, &request_paths);
+                    } else {
+                        watch_cooperative_exit(&watched_app, &watched_child, pid, &watched_task_ids, &request_paths);
+                    }
+                });
+            }
         }
         for cancelled_task_id in cancelled_task_ids {
             // Plugin cancellation is emitted by the worker supervisor after releasing
@@ -3487,6 +3629,50 @@ pub async fn pick_media_files(app: AppHandle) -> AppResult<Vec<String>> {
     Ok(files.into_iter().map(|p| p.to_string()).collect())
 }
 
+/// 单选媒体文件（音频或视频）——用于「原唱音源」等既接受音频也接受视频输入的槽位。
+#[tauri::command]
+pub async fn pick_single_media_file(app: AppHandle) -> AppResult<Option<String>> {
+    Ok(app
+        .dialog()
+        .file()
+        .add_filter(
+            "音频 / 视频",
+            &[
+                "wav", "mp3", "flac", "m4a", "aac", "ape", "alac", "ogg", "opus", "aiff",
+                "wma", "mp4", "mkv", "mov", "avi", "webm", "flv", "ts", "m4v",
+            ],
+        )
+        .blocking_pick_file()
+        .map(|p| p.to_string()))
+}
+
+/// 音频合成素材：与参考项目一致，文件对话框提供三个过滤器：
+/// 音频或视频 / 音频文件 / 视频文件，并支持一次多选。
+#[tauri::command]
+pub async fn pick_merge_media_files(app: AppHandle) -> AppResult<Vec<String>> {
+    let files = app
+        .dialog()
+        .file()
+        .add_filter(
+            "音频或视频",
+            &[
+                "aac", "alac", "ape", "flac", "m4a", "mp3", "wav", "avi", "flv", "m4v",
+                "mkv", "mov", "mp4", "ts", "webm", "wmv", "ogg", "opus", "aiff", "wma",
+            ],
+        )
+        .add_filter(
+            "音频文件",
+            &["aac", "alac", "ape", "flac", "m4a", "mp3", "wav", "ogg", "opus", "aiff", "wma"],
+        )
+        .add_filter(
+            "视频文件",
+            &["avi", "flv", "m4v", "mkv", "mov", "mp4", "ts", "webm", "wmv"],
+        )
+        .blocking_pick_files()
+        .unwrap_or_default();
+    Ok(files.into_iter().map(|p| p.to_string()).collect())
+}
+
 /// Multi-select lyrics files for the "directory mode" workbench.
 /// Lets the user actually see and tick .lrc/.txt files (the folder picker does not list files).
 #[tauri::command]
@@ -4160,6 +4346,112 @@ pub async fn move_paths_to_trash(paths: Vec<String>, empty_dirs: Option<Vec<Stri
         }
     }
     Ok(TrashResult { trashed, failed })
+}
+
+/// GPU 渲染帧只允许落在 app 自己的 temp 根下。
+/// taskId 先收敛成单个文件名段，杜绝 `..` 与路径分隔符逃出目录。
+fn safe_karaoke_task_id(task_id: &str) -> String {
+    let safe: String = task_id
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.') {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .take(96)
+        .collect();
+    if safe.is_empty() || safe == "." || safe == ".." {
+        "task".to_string()
+    } else {
+        safe
+    }
+}
+
+fn karaoke_frames_root(app: &AppHandle) -> AppResult<PathBuf> {
+    // canonicalize first: the temp root may itself be a symlink (data root migration).
+    let temp_root = storage::temp_dir(app)?;
+    std::fs::create_dir_all(&temp_root)?;
+    Ok(std::fs::canonicalize(&temp_root)?.join("karaoke_frames"))
+}
+
+fn decode_png_frame(value: &str) -> AppResult<Vec<u8>> {
+    let mut encoded = value.trim();
+    // The contract says raw base64; tolerate a data URL prefix as a safety net.
+    if let Some((prefix, rest)) = encoded.split_once(',') {
+        if prefix.starts_with("data:") {
+            encoded = rest;
+        }
+    }
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(encoded))
+        .map_err(|error| AppError::Worker(format!("invalid base64 PNG frame: {error}")))?;
+    if decoded.is_empty() {
+        return Err(AppError::Worker("empty karaoke PNG frame".into()));
+    }
+    Ok(decoded)
+}
+
+/// 浏览器 OffscreenCanvas 渲染出的 PNG 帧批量落盘，供 Python worker 合成。
+#[tauri::command]
+pub fn save_karaoke_frames(
+    app: AppHandle,
+    task_id: String,
+    start_index: usize,
+    frames: Vec<String>,
+) -> AppResult<usize> {
+    let root = karaoke_frames_root(&app)?;
+    let dir = root.join(safe_karaoke_task_id(&task_id));
+    std::fs::create_dir_all(&dir)?;
+    for path in [&root, &dir] {
+        let metadata = std::fs::symlink_metadata(path)?;
+        if metadata.file_type().is_symlink() || !metadata.is_dir() {
+            return Err(AppError::Worker("karaoke frame directory is not a real directory".into()));
+        }
+    }
+    let mut written = 0usize;
+    for (offset, frame) in frames.iter().enumerate() {
+        let index = start_index
+            .checked_add(offset)
+            .ok_or_else(|| AppError::Worker("karaoke frame index overflow".into()))?;
+        let bytes = decode_png_frame(frame)?;
+        std::fs::write(dir.join(format!("frame_{index:06}.png")), bytes)?;
+        written += 1;
+    }
+    Ok(written)
+}
+
+/// 只删除该 taskId 自己的帧目录；不存在视为成功，绝不触碰其它目录。
+#[tauri::command]
+pub fn delete_karaoke_frames(app: AppHandle, task_id: String) -> AppResult<()> {
+    let temp_root = storage::temp_dir(&app)?;
+    let canonical_root = match std::fs::canonicalize(&temp_root) {
+        Ok(path) => path,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    let root = canonical_root.join("karaoke_frames");
+    let dir = root.join(safe_karaoke_task_id(&task_id));
+    // Never follow a replaced intermediate directory out of the app data root.
+    if let Ok(metadata) = std::fs::symlink_metadata(&root) {
+        if metadata.file_type().is_symlink() || !metadata.is_dir() {
+            return Err(AppError::Worker("karaoke frame root is not a real directory".into()));
+        }
+    }
+    let metadata = match std::fs::symlink_metadata(&dir) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    if metadata.is_dir() && !metadata.file_type().is_symlink() {
+        std::fs::remove_dir_all(dir)?;
+    } else {
+        // A stray file/symlink at this name must not be followed.
+        std::fs::remove_file(dir)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

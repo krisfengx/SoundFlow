@@ -158,7 +158,7 @@ for (const backend of ['mlx', 'cpu']) {
       runtimeCorePromptShown: { value: false },
       bootReady: { value: true },
       showStartupOnboarding: { value: false },
-      isStandaloneRoute: { value: false },
+      isStandaloneRoute: { value: false }, isImmersiveRoute: { value: false },
       runtimeManifestSyncRequired: { value: true },
       runtimeCoreUpdateAvailable: { value: true },
       runtimeCorePromptBlocked: { value: false },
@@ -179,7 +179,7 @@ test('runtime update prompts wait until the beginner guide is dismissed', () => 
       app: { runtimeCoreUpdateSupported: true },
       runtimeCorePromptShown: { value: false }, runtimeCorePromptVisible: { value: false },
       runtimeCorePromptBlocked: { value: false }, runtimeCoreUpdateAvailable: { value: true },
-      bootReady: { value: true }, showStartupOnboarding: { value: false }, isStandaloneRoute: { value: false },
+      bootReady: { value: true }, showStartupOnboarding: { value: false }, isStandaloneRoute: { value: false }, isImmersiveRoute: { value: false },
       beginnerGuide: { visible }, settings: { beginnerGuideInvitationSeen: invitationSeen },
     }
     componentFunction('../src/App.vue', 'showRuntimeCorePrompt', scope)()
@@ -205,7 +205,7 @@ test('runtime notices wait for updates and reads, and close once the installed c
       app: { runtimeCoreUpdateSupported: true },
       runtimeCorePromptShown: { value: true }, runtimeCorePromptVisible: { value: true },
       runtimeCorePromptBlocked: { value: blocked }, runtimeCoreUpdateAvailable: { value: available },
-      bootReady: { value: true }, showStartupOnboarding: { value: false }, isStandaloneRoute: { value: false },
+      bootReady: { value: true }, showStartupOnboarding: { value: false }, isStandaloneRoute: { value: false }, isImmersiveRoute: { value: false },
     }
     componentFunction('../src/App.vue', 'showRuntimeCorePrompt', scope)()
     assert.equal(scope.runtimeCorePromptVisible.value, false)

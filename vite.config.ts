@@ -5,11 +5,19 @@ import Components from 'unplugin-vue-components/vite'
 import { NaiveUiResolver } from 'unplugin-vue-components/resolvers'
 
 // Runtime environments, generated plugin pages and build artifacts are not frontend sources.
+// The watcher's first crawl walks every directory that is not listed here, and on this project
+// that tree is tens of gigabytes (app data, debug output, vendored SDKs). Leaving them in made
+// the dev server spend ~18 s crawling before it answered the first document request, which is
+// exactly the "the app takes forever to start" symptom in development.
 const devIgnoredRoots = [
   'src-tauri', 'native', 'data', 'artifacts', 'vst', 'release', 'dist',
   '.tmp', '.cache', '.playwright-mcp', '.pytest_cache', '.ruff_cache', '.venv', 'venv',
   'promo', 'promo-v*', '.omc', '.claude', '.serena', '.memory', '.spec-workflow',
   'python-runtime', 'python/preinstalled_plugins',
+  // App data root (logs, models, editor projects) and the debug artifact tree.
+  '.soundflow', '_debug_output',
+  // Vendored SDKs, docs and screenshots: nothing here is imported by the frontend.
+  'vendor', 'docs', 'images', 'examples', 'installer', 'design',
 ].map(directory => resolve(__dirname, directory).replace(/\\/g, '/'))
 
 export default defineConfig({

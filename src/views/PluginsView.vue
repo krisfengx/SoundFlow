@@ -13,6 +13,7 @@ import { useSettingsStore } from '@/stores/settings'
 import PluginLogDialog from '@/features/plugin-marketplace/PluginLogDialog.vue'
 import { normalizePluginCategory, pluginCategories, pluginLocale, pluginSearchText } from '@/features/plugin-marketplace/presentation'
 import { pluginToolCategories } from '@/features/plugin-marketplace/toolEntries'
+import { hasActiveKaraokeTask } from '@/features/karaoke/api'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -32,6 +33,10 @@ const source = ref('')
 const showSource = ref(false)
 const showLogs = ref(false)
 const showUpdate = ref(false)
+const displayError = computed(() => {
+  if (/RUNTIME_BUSY|runtime is in use/i.test(error.value)) return t('plugins.audioTaskRunning')
+  return error.value
+})
 const updateName = ref('')
 const updateRuntime = ref('')
 const installDependencies = ref(false)
@@ -91,13 +96,22 @@ watch(() => [app.runtimeInfo?.backend, app.runtimeInfo?.installState?.pythonPath
 
 async function perform(action: PluginAction, name?: string, target?: string, options: { installDependencies?: boolean; expectedRuntime?: string } = {}) {
   if (action === 'install' ? installDisabled(name || target) : disabled.value) { message.warning(t('plugins.busyRetry')); return }
+  // 插件安装/更新要独占运行时锁；音频合成/波形任务还在跑时先别发命令。
+  if (hasActiveKaraokeTask() && ['install', 'update', 'repair', 'uninstall'].includes(action)) {
+    message.warning(t('plugins.audioTaskRunning'))
+    return
+  }
   try {
     const operation = manage(action, { name, target, locale: locale.value, ...options })
     await operation
     message.success(t('plugins.actionComplete'))
   } catch (failure) {
     // Worker failures retain their detailed error across navigation.
-    if (!error.value && activity.value?.status !== 'cancelled') message.error(String(failure))
+    if (/RUNTIME_BUSY|runtime is in use/i.test(String(failure))) {
+      message.warning(t('plugins.audioTaskRunning'))
+    } else if (!error.value && activity.value?.status !== 'cancelled') {
+      message.error(String(failure))
+    }
   }
 }
 
@@ -143,7 +157,7 @@ function catalogTitle(plugin: { name: string; locales?: InstalledPlugin['locales
   return pluginLocale(plugin.locales, locale.value).title || plugin.name
 }
 function sourceLabel(url: string) {
-  return /^(?:[a-zA-Z]:[\\/]|\/|\\\\|file:)/.test(url) ? t('plugins.localSource') : url.replace('https://github.com/', '')
+  return /^(?:[a-zA-Z]:[\\/]|\/|\\\\|file:)/.test(url) ? t('plugins.localSource') : url.replace(/^https?:\/\/(?:github|gitcode)\.com\//, '')
 }
 function incompatible(plugin?: { compatibility?: PluginCompatibility }) {
   return plugin?.compatibility?.compatible === false
@@ -282,6 +296,11 @@ async function checkUpdates() {
 
 async function runBatchUpdate(names: string[]) {
   if (batchRunning.value || disabled.value || !names.length) return
+  if (hasActiveKaraokeTask()) {
+    showBatchUpdate.value = false
+    message.warning(t('plugins.audioTaskRunning'))
+    return
+  }
   const runtime = batchRuntime.value
   if (!runtime || snapshot.value?.runtime.identity !== runtime) {
     showBatchUpdate.value = false
@@ -344,7 +363,7 @@ async function requestCancel(id?: string) {
       </div>
     </div>
 
-    <n-alert v-if="error" type="error" class="plugins-notice">{{ error }}</n-alert>
+    <n-alert v-if="error" type="error" class="plugins-notice">{{ displayError }}</n-alert>
     <n-alert v-if="!snapshot && !loading && /No active runtime/i.test(error)" type="info" class="plugins-notice">
       {{ t('plugins.runtimeRequired') }}
       <router-link to="/settings">{{ t('nav.settings') }}</router-link>

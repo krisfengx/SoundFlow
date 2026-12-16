@@ -12,6 +12,7 @@ export const appRoutes: RouteRecordRaw[] = [
   { path: '/lyrics', name: 'lyrics', component: () => import('@/views/LyricsView.vue') },
   { path: '/lyrics-app', name: 'lyrics-app', component: () => import('@/views/LyricsAppView.vue') },
   { path: '/tools', name: 'tools', component: () => import('@/views/ToolsView.vue') },
+  { path: '/karaoke', name: 'karaoke', component: () => import('@/views/KaraokeStudioView.vue') },
   { path: '/plugins', name: 'plugins', component: () => import('@/views/PluginsView.vue') },
   { path: '/plugin-view/:plugin/:viewId', name: 'plugin-view', component: () => import('@/views/PluginWorkspaceView.vue') },
   { path: '/debug', name: 'debug', component: () => import('@/views/DebugView.vue') },

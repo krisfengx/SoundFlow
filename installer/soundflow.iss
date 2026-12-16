@@ -61,6 +61,11 @@ Name: "{app}\python-runtime\runtime-envs"; Permissions: users-modify
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
+; Register the AppUserModelID used by Windows toast notifications. The app writes the same
+; key on start, but the installed shortcut must carry it for notifications to be attributed.
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\studio.soundflow.desktop"; ValueType: string; ValueName: "DisplayName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
+
 [Run]
 Filename: "{app}\bin\VC_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Installing Microsoft Visual C++ Runtime..."; Flags: waituntilterminated runhidden skipifdoesntexist; Check: not IsVCRedistX64Installed
 Filename: "{cmd}"; Parameters: "/C del /F /Q ""{app}\bin\VC_redist.x64.exe"""; Flags: runhidden waituntilterminated skipifdoesntexist; Check: not IsVCRedistX64Installed

@@ -11,7 +11,14 @@ import { useModelStore } from '@/stores/model'
 import { useAppStore } from '@/stores/app'
 import { useTaskStore, CURRENT_INFERENCE_PARAMS_VERSION } from '@/stores/task'
 import { inferenceChunkSizeIssue, resolveInferenceChunkStep, resolveInferenceSampleStep } from '@/features/inference/sampleStep'
+import {
+  DEFAULT_KTV_VARIANTS,
+  dropEvenVariants,
+  hasEvenVariant,
+  isLegacyDefaultVariants,
+} from '@/features/lyrics/ktvVariants'
 import AlignedInferenceInputNumber from '@/components/AlignedInferenceInputNumber.vue'
+import LyricsWaveformTimeline from '@/components/lyrics/LyricsWaveformTimeline.vue'
 import APP_SESSION_TOKEN from '@/utils/appSession'
 import {
   DocumentTextOutline,
@@ -28,7 +35,18 @@ defineOptions({ name: 'LyricsView' })
 
 interface CharWord { char: string; start: number; end: number; confidence: number }
 interface LyricLine { id: string; text: string; start: number; end: number; words: CharWord[]; agent?: string; is_background?: boolean; translation?: string }
-interface SearchResult { songId: number; name: string; artist: string; album: string; durationMs: number }
+// 旧字段 songId/name/artist/album/durationMs 保持不变；新字段均为可选。
+interface SearchResult {
+  songId: number
+  id?: string
+  name: string
+  artist: string
+  album: string
+  durationMs: number
+  source?: string
+  sourceLabel?: string
+  wordLevel?: boolean
+}
 interface EditRow { id: string; text: string; start: number; end: number; isBackground: boolean; agent: string; translation: string }
 interface LyricsJson {
   version: number
@@ -67,6 +85,14 @@ const searchQuery = ref('')
 const searching = ref(false)
 const searchResults = ref<SearchResult[]>([])
 const searchTaskId = ref('')
+// 来源筛选：value 必须与后端 provider.key 一致；空数组 = 全部来源。
+const searchSourceOptions = [
+  { label: '网易云音乐', value: 'netease' },
+  { label: 'QQ 音乐', value: 'qq' },
+  { label: '酷狗音乐', value: 'kugou' },
+  { label: 'LRCLIB', value: 'lrclib' },
+]
+const selectedSearchSources = ref<string[]>([])
 
 // ---- 人工编辑模式（行级：文本 / 开始 / 结束；编辑后重生成 ASS/TTML/LRC/视频） ----
 const editRows = ref<EditRow[]>([])
@@ -399,7 +425,16 @@ const lastProgressLog = ref('')  // 进度消息去重（连续相同只记一�
 const audioEl = ref<HTMLAudioElement | null>(null)
 const audioPlaying = ref(false)
 const audioTime = ref(0)
+const audioDuration = ref(0)
 const activeEditId = ref('')
+
+// ---- 波形时间轴（编辑台播放条与表格之间的可缩放对齐台） ----
+const timelineLines = computed(() =>
+  editRows.value.map((r) => ({ id: r.id, text: r.text, start: r.start, end: r.end })))
+const timelineDurationSec = computed(() => {
+  if (audioDuration.value > 0) return audioDuration.value
+  return editRows.value.reduce((max, r) => Math.max(max, r.end), 0) / 1000
+})
 
 // ---- 任务队列（参考分离页：本次会话 + 历史记录，localStorage 持久化） ----
 interface LyricsJob {
@@ -569,7 +604,7 @@ async function confirmDeleteJob() {
     taskId.value = ''
     errorText.value = ''
   }
-  // 连带删除整个产物文件夹（<输入目录>/<歌名>/，含 LRC/SRT/TTML/KRC/播放器/
+  // 连带删除整个产物文件夹（<输入目录>/<歌名>/，含 LRC/SRT/TTML/ASS/播放器/
   // separated 分离产物/源副本），移入系统回收站可恢复；输入音频在上级目录不受影响
   if (deleteWithFiles.value) {
     const folders = deriveProductFolders(job)
@@ -893,13 +928,18 @@ const ktvDuet = ref(false)
 // 指定后每首歌在该目录下按源文件名建独立文件夹存放 KTV 双轨产物。
 const ktvDuetDir = ref('')
 // 要生成的双轨播放器版本：embed=内嵌 Web Audio / link=外链 / even=均摊时间轴
-const ktvDuetVariants = ref<string[]>(['embed', 'link', 'even'])
-// 勾选任一均摊版本（内嵌/外链）时自动打开外层均摊估计模式；单向联动，关掉均摊模式不反选
-const ktvEvenSelected = () =>
-  ktvDuetVariants.value.includes('even') || ktvDuetVariants.value.includes('evenLink')
+// 默认只产出内嵌版与外链版；两个均摊版本按需勾选。
+const ktvDuetVariants = ref<string[]>([...DEFAULT_KTV_VARIANTS])
+// 均摊联动是双向的：勾选任一均摊版本会打开外层「均摊估计模式」，
+// 外层关掉时也会把这两个勾选一并取消（任一侧都能驱动，互不锁定）。
+const ktvEvenSelected = () => hasEvenVariant(ktvDuetVariants.value)
 watch(ktvDuetVariants, () => {
   if (ktvEvenSelected() && !evenSpread.value) evenSpread.value = true
 }, { deep: true })
+watch(evenSpread, (on) => {
+  if (on || !ktvEvenSelected()) return
+  ktvDuetVariants.value = dropEvenVariants(ktvDuetVariants.value)
+})
 // 双轨模式必须同时分离人声+伴奏：开启即强制勾选两轨并启用人声分离；
 // 关掉其中任一轨则不满足条件，按钮门禁与运行时校验都会拦截。
 watch(ktvDuet, (on) => {
@@ -916,8 +956,6 @@ const ktvDuetStemsReady = computed(
 )
 // 至少勾选一个播放器版本才能开始（KTV 双轨开启时）
 const ktvDuetVariantsReady = computed(() => !ktvDuet.value || ktvDuetVariants.value.length > 0)
-// 勾选「均摊版」时锁死外层均摊开关（取消勾选即解锁），仿双轨 KTV 锁音轨逻辑
-const evenSpreadLockedByKtv = computed(() => ktvDuet.value && ktvEvenSelected())
 // 双轨 KTV 设置弹窗（专用输出目录 + 要生成的播放器版本）
 const showKtvSettings = ref(false)
 const nextPreview = ref(true)
@@ -1280,6 +1318,11 @@ const SESSION_ALIVE_KEY = 'lyrics.sessionAlive'
 
 onMounted(async () => {
   const freshStart = !sessionStorage.getItem(SESSION_ALIVE_KEY)
+  // 从卡拉 OK「AI 打轴」跳来：直接打开模型管理，便于下载缺失的对齐模型。
+  if (sessionStorage.getItem('lyrics.openModels') === '1') {
+    sessionStorage.removeItem('lyrics.openModels')
+    activeTab.value = 'models'
+  }
   await loadForm()               // 先恢复表单（文件/歌词/参数）
   await ensureListener()
   await refreshModelStatus()
@@ -1385,6 +1428,9 @@ function loadForm() {
   try {
     const data = JSON.parse(sessionStorage.getItem(FORM_KEY) || '{}')
     if (data && typeof data === 'object') {
+      // 旧版默认值恰好是「内嵌+外链+均摊内嵌」这三项：只在这种未自定义的形态下
+      // 收敛成新默认（内嵌+外链），用户自己勾过的组合保持不动。
+      if (isLegacyDefaultVariants(data.ktvDuetVariants)) data.ktvDuetVariants = [...DEFAULT_KTV_VARIANTS]
       for (const [k, r] of Object.entries(formRefs)) {
         if (data[k] !== undefined) (r as { value: unknown }).value = data[k]
       }
@@ -2506,7 +2552,8 @@ async function runSearch() {
   await ensureListener()
   try {
     await invoke('start_lyrics', {
-      payload: { taskId: searchTaskId.value, action: 'search_lyrics', query: q, limit: 10 },
+      payload: { taskId: searchTaskId.value, action: 'search_lyrics', query: q, limit: 10,
+        sources: selectedSearchSources.value },
     })
   } catch (e) {
     searching.value = false
@@ -2523,6 +2570,8 @@ async function useSearchResult(r: SearchResult) {
       payload: {
         taskId: searchTaskId.value,
         action: 'fetch_lyrics',
+        // opaque id 决定来源；旧版结果没有 id 时回退数字 songId（按网易云处理）。
+        id: r.id || String(r.songId),
         songId: r.songId,
         songName: `${r.name} - ${r.artist}`,
         // 有歌曲时把歌词直接存到歌曲同目录，用户能找到 .lrc 文件
@@ -2610,6 +2659,34 @@ function onTimeUpdate() {
   const t = el.currentTime * 1000
   const row = editRows.value.find((r) => t >= r.start && t < r.end)
   activeEditId.value = row?.id ?? ''
+}
+
+function onAudioMetadata() {
+  const el = audioEl.value
+  if (!el) return
+  const value = Number(el.duration)
+  if (Number.isFinite(value) && value > 0) audioDuration.value = value
+}
+
+// 波形时间轴：点击跳转
+function onTimelineSeek(seconds: number) {
+  const total = timelineDurationSec.value
+  const next = Math.max(0, total > 0 ? Math.min(seconds, total) : seconds)
+  const el = audioEl.value
+  if (el) {
+    try { el.currentTime = next } catch { /* 元数据未就绪时忽略 */ }
+  }
+  audioTime.value = next
+  const ms = next * 1000
+  activeEditId.value = editRows.value.find((r) => ms >= r.start && ms < r.end)?.id ?? ''
+}
+
+// 波形时间轴：拖动块更新 start/end（写回 editRows，沿用 applyEdits 的保存流程）
+function onTimelineUpdateLine(id: string, start: number, end: number) {
+  const row = editRows.value.find((r) => r.id === id)
+  if (!row) return
+  row.start = start
+  row.end = end
 }
 
 function fmtAudioTime(s: number) {
@@ -2908,9 +2985,21 @@ function charTitle(w: CharWord) {
                 {{ t('lyrics.searchBtn') }}
               </n-button>
             </div>
-            <div v-for="r in searchResults" :key="r.songId" class="search-result">
+            <div class="search-source-row">
+              <span class="search-source-label">{{ t('lyrics.searchSources') }}</span>
+              <n-select
+                v-model:value="selectedSearchSources"
+                :options="searchSourceOptions"
+                multiple
+                clearable
+                size="tiny"
+                :placeholder="t('lyrics.allSources')"
+              />
+            </div>
+            <div v-for="r in searchResults" :key="r.id || r.songId" class="search-result">
               <div class="search-meta">
                 <span class="search-name">{{ r.name }}</span>
+                <span v-if="r.sourceLabel" class="search-source">{{ r.sourceLabel }}</span>
                 <span class="search-artist">{{ r.artist }}<template v-if="r.album"> · {{ r.album }}</template></span>
               </div>
               <n-button size="tiny" :disabled="searching" @click="useSearchResult(r)">
@@ -3078,8 +3167,8 @@ function charTitle(w: CharWord) {
           </template>
         <!-- 开关两列并排：说明文字放悬停提示（title），省掉说明行 -->
         <div class="switch-grid">
-          <div class="switch-chip" :title="evenSpreadLockedByKtv ? t('lyrics.ktvDuetEvenLocked') : t('lyrics.evenSpreadHint')">
-            <n-switch v-model:value="evenSpread" size="small" :disabled="evenSpreadLockedByKtv" />
+          <div class="switch-chip" :title="t('lyrics.evenSpreadHint')">
+            <n-switch v-model:value="evenSpread" size="small" />
             <span class="switch-label">{{ t('lyrics.evenSpread') }}</span>
           </div>
           <div class="switch-chip" :title="t('lyrics.ktvDuetHint')">
@@ -3277,10 +3366,21 @@ function charTitle(w: CharWord) {
               :src="audioSrc"
               style="display: none"
               @timeupdate="onTimeUpdate"
+              @loadedmetadata="onAudioMetadata"
+              @durationchange="onAudioMetadata"
               @play="audioPlaying = true"
               @pause="audioPlaying = false"
             ></audio>
           </div>
+          <LyricsWaveformTimeline
+            :path="input"
+            :duration="timelineDurationSec"
+            :current-time="audioTime"
+            :lines="timelineLines"
+            :active-id="activeEditId"
+            @seek="onTimelineSeek"
+            @update:line="onTimelineUpdateLine"
+          />
           <div class="editor-table">
             <div class="editor-head">
               <span class="editor-id">#</span>
@@ -4142,9 +4242,12 @@ function charTitle(w: CharWord) {
 .lyrics-results { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .search-panel { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .search-row { display: flex; gap: 6px; }
+.search-source-row { display: flex; align-items: center; gap: 6px; }
+.search-source-label { font-size: 11px; opacity: 0.65; white-space: nowrap; }
 .search-result { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border: 1px solid rgba(128,128,128,0.2); border-radius: 6px; }
 .search-meta { min-width: 0; display: flex; flex-direction: column; }
 .search-name { font-size: 12px; }
+.search-source { font-size: 10px; opacity: 0.55; }
 .search-artist { font-size: 11px; opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lyrics-editor { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; padding: 10px; border: 1px solid rgba(128,128,128,0.25); border-radius: 8px; max-height: 420px; overflow: auto; }
 .editor-hint { font-size: 12px; opacity: 0.65; }

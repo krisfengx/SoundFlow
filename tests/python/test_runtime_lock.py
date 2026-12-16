@@ -81,6 +81,26 @@ except RuntimeLockBusy:
             self.assertEqual(blocked.stdout.strip(), "busy")
         self.assertEqual(self.lock_file.read_bytes(), b"")
 
+    def test_transient_windows_sharing_violation_on_open_is_retried(self):
+        """两个进程同时首次创建同一个锁文件时，Windows 会有一方拿到 EACCES。
+
+        这不是真的没权限，重试即可；直接抛出会让并发安装变成"其中一个莫名失败"。
+        """
+        original_open = Path.open
+        attempts = {"count": 0}
+
+        def flaky_open(path, mode="r", *args, **kwargs):
+            if path == self.lock_file and mode == "a+b" and attempts["count"] < 3:
+                attempts["count"] += 1
+                raise OSError(errno.EACCES, os.strerror(errno.EACCES))
+            return original_open(path, mode, *args, **kwargs)
+
+        with mock.patch.object(Path, "open", flaky_open):
+            with runtime_lock(self.lock_file, timeout=5) as writable:
+                self.assertTrue(writable)
+        self.assertEqual(attempts["count"], 3)
+        self.assertTrue(self.lock_file.exists())
+
     def test_missing_read_only_lock_does_not_create_another_lock(self):
         for error in (errno.EACCES, errno.EPERM, errno.EROFS):
             with self.subTest(error=error), self._deny_lock_writes(error):

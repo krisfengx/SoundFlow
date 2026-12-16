@@ -29,6 +29,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from worker_cancel import raise_if_cancelled
 from worker_protocol import emit, emit_error, task_logging
 from worker_paths import normalize_output_dir as _normalize_output_dir
 
@@ -197,6 +198,9 @@ def _apply_runtime_device(dag: Any, payload: dict[str, Any], *, simple: bool) ->
 def _emit_progress(task_id: str, log_scope: Any = None) -> Any:
     """Forward native overall progress and display only audio-second counters."""
     def cb(event: dict[str, Any]) -> None:
+        # Graph nodes report through these callbacks rather than worker_infer's progress helpers,
+        # so cancellation must be checked here too or a workflow cancel falls back to a kill.
+        raise_if_cancelled()
         if log_scope is not None:
             log_scope.track(event)
         fraction = float(event.get("overall_fraction") or 0)
@@ -222,6 +226,9 @@ def _emit_progress(task_id: str, log_scope: Any = None) -> Any:
 def _emit_execution(task_id: str, log_scope: Any = None) -> Any:
     """Forward native lifecycle events without deriving state from progress."""
     def cb(event: dict[str, Any]) -> None:
+        # Graph nodes report through these callbacks rather than worker_infer's progress helpers,
+        # so cancellation must be checked here too or a workflow cancel falls back to a kill.
+        raise_if_cancelled()
         if log_scope is not None:
             log_scope.track(event)
         fields = {

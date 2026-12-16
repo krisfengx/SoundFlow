@@ -79,25 +79,15 @@
       <p class="sf-boot__label" data-boot-label>正在启动 SoundFlow…</p>
     </div>
     <script>
-      // Reveal the window now that the shell above is parsed and laid out. Tauri
-      // creates it hidden so an unpainted surface is never on screen; this call is
-      // the earliest moment something meaningful can be shown. The Rust side also
-      // shows the window after a timeout, so a broken bridge cannot leave the app
-      // invisible.
+      // Rust shows the window on PageLoadEvent::Started, which is before this markup is parsed.
+      // Only the skeleton label still needs the locale; revealing it from here would just queue
+      // behind the dev server's first-response work and log a second, misleading timestamp.
       ;(function () {
         var label = document.querySelector('[data-boot-label]')
+        if (!label) return
         var localeSetting = localStorage.getItem('pymss:locale') || 'system'
         var bootLocale = localeSetting === 'system' ? (navigator.language || 'zh-CN') : localeSetting
-        if (label && !String(bootLocale).startsWith('zh')) {
-          label.textContent = 'Starting SoundFlow…'
-        }
-        var bridge = window.__TAURI_INTERNALS__
-        if (!bridge || typeof bridge.invoke !== 'function') return
-        var reveal = function () {
-          try { bridge.invoke('reveal_main_window') } catch (_) { /* older shell: the Rust fallback shows the window */ }
-        }
-        // Two frames: the skeleton has to be painted before the window appears.
-        requestAnimationFrame(function () { requestAnimationFrame(reveal) })
+        if (!String(bootLocale).startsWith('zh')) label.textContent = 'Starting SoundFlow…'
       })()
     </script>
     <script type="module" src="/src/main.ts"></script>

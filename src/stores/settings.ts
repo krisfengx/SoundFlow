@@ -112,6 +112,8 @@ type StoredSettings = {
   m4aBitRate?: string
   m4aCodec?: string
   startupOnboardingSeen?: boolean
+  /** Windows toast when a batch finishes; off by user choice. */
+  taskNotifications?: boolean
   pluginDefaultsPolicy?: 'auto' | 'review'
   startupOnboardingSeenVersion?: string
   beginnerGuideInvitationSeen?: boolean
@@ -266,6 +268,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const locale = ref<LocaleSetting>(DEFAULT_LOCALE)
   const animationsEnabled = ref(true)
   const developerMode = ref(false)
+  const taskNotifications = ref(true)
   const modelDir = ref('')
   const outputDir = ref('')
   const modelCacheDir = ref('')
@@ -311,6 +314,7 @@ export const useSettingsStore = defineStore('settings', () => {
     locale: locale.value,
     animationsEnabled: animationsEnabled.value,
     developerMode: developerMode.value,
+    taskNotifications: taskNotifications.value,
     modelDir: modelDir.value,
     outputDir: outputDir.value,
     modelCacheDir: modelCacheDir.value.trim() || undefined,
@@ -393,6 +397,7 @@ export const useSettingsStore = defineStore('settings', () => {
     locale.value = normalizeLocaleSetting(stored?.locale, DEFAULT_LOCALE)
     animationsEnabled.value = stored?.animationsEnabled ?? true
     developerMode.value = stored?.developerMode === true
+    taskNotifications.value = stored?.taskNotifications !== false
     modelDir.value = (stored?.modelDir || paths.modelsDir).trim() || paths.modelsDir
     outputDir.value = (stored?.outputDir || paths.outputsDir).trim() || paths.outputsDir
     modelCacheDir.value = String(stored?.modelCacheDir || '').trim()
@@ -458,6 +463,9 @@ export const useSettingsStore = defineStore('settings', () => {
     queuePersist()
   })
   watch(animationsEnabled, () => {
+    queuePersist()
+  })
+  watch(taskNotifications, () => {
     queuePersist()
   })
   watch(developerMode, async () => {
@@ -990,6 +998,7 @@ export const useSettingsStore = defineStore('settings', () => {
     locale,
     animationsEnabled,
     developerMode,
+    taskNotifications,
     modelDir,
     outputDir,
     modelCacheDir,

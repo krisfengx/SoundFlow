@@ -29,7 +29,9 @@ class PluginSdkBundleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             stage = Path(directory) / "Portable app"
             result = subprocess.run([
-                powershell, "-NoProfile", "-NonInteractive", "-File", str(ROOT / "scripts/stage-plugin-sdk.ps1"),
+                # 这里验的是脚本内容，不是本机执行策略：未签名脚本在默认策略下会被直接拒载。
+                powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                "-File", str(ROOT / "scripts/stage-plugin-sdk.ps1"),
                 "-StagePath", str(stage),
             ], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stderr)

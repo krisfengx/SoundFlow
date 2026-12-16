@@ -33,7 +33,15 @@ import {
 } from '@vicons/ionicons5'
 import { useTaskStore, type ModelListSortMode, type OutputLayout, type SeparationJob, type SeparationTask, type StemOutput } from '@/stores/task'
 import { resolveJobStatus } from '@/features/tasks/lifecycle'
+import type { TaskRecoveryAction } from '@/features/tasks/recovery'
 import { inferenceChunkSizeIssue, resolveInferenceChunkStep, resolveInferenceSampleStep } from '@/features/inference/sampleStep'
+import {
+  INFERENCE_PRESETS,
+  matchingInferencePreset,
+  presetParameters,
+  supportsInferencePresets,
+  type InferencePreset,
+} from '@/features/inference/presets'
 import { useWorkflowStore, type WorkflowEntry } from '@/stores/workflow'
 import { useWorkflowNodeStore } from '@/stores/workflowNodes'
 import { WORKFLOW_FORMAT_VERSION } from '@/workflows/formats'
@@ -52,6 +60,7 @@ import { retainAvailableModelNames } from '@/utils/modelSource'
 import { SEPARATE_MODEL_PAGE_SIZES } from '@/utils/pagination'
 import AppBrandMark from '@/components/AppBrandMark.vue'
 import TaskLogConsole from '@/components/TaskLogConsole.vue'
+import TaskRecoveryActions from '@/components/TaskRecoveryActions.vue'
 import AlignedInferenceInputNumber from '@/components/AlignedInferenceInputNumber.vue'
 import InferenceParameterLesson from '@/components/InferenceParameterLesson.vue'
 import { parameterHelpTopics } from '@/features/inference/parameterHelp'
@@ -270,6 +279,23 @@ function updateOverlapSize(value: number | null) {
 
 function updateChunkSize(value: number | null) {
   chunk_size.value = value
+}
+
+// Speed / balanced / quality shortcuts. They only write values the model's own lattice accepts,
+// so the numbers shown afterwards are indistinguishable from hand-typed ones.
+const inferencePresetsAvailable = computed(() => runMode.value === 'model'
+  && hasInferenceField('chunk_size') && hasInferenceField('overlap_size')
+  && supportsInferencePresets(currentModelInfo.value?.inferenceParamMeta))
+const activeInferencePreset = computed(() => matchingInferencePreset(
+  { chunk_size: chunk_size.value, overlap_size: overlap_size.value },
+  currentModelInfo.value?.inferenceParamMeta,
+))
+
+function applyInferencePreset(preset: InferencePreset) {
+  const values = presetParameters(preset, currentModelInfo.value?.inferenceParamMeta)
+  if (!values) return
+  updateChunkSize(values.chunk_size)
+  updateOverlapSize(values.overlap_size)
 }
 
 const currentModelDefaults = computed(() => currentModelInfo.value?.defaultInferenceParams || {})
@@ -1990,6 +2016,26 @@ function viewQueueJobLogs(target: SeparationJob) {
   void nextTick(() => { showLogModal.value = true })
 }
 
+function handleRecovery(action: TaskRecoveryAction) {
+  if (action === 'runtime') {
+    showQueueModal.value = false
+    void router.push({ path: '/settings', query: { section: 'runtime' } })
+    return
+  }
+  if (action === 'models') {
+    showQueueModal.value = false
+    void router.push({ name: 'models' })
+    return
+  }
+  if (action === 'parameters') {
+    showQueueModal.value = false
+    void router.push({ name: 'separate' })
+    return
+  }
+  showQueueModal.value = false
+  void handlePickFiles()
+}
+
 function dismissQueueJob(target: SeparationJob) {
   if (!isSeparationJob(target)) return
   task.removeSessionJob(target.id)
@@ -2966,6 +3012,19 @@ async function retryCurrentTask() {
               <n-collapse-item :title="t('inference.advancedParams')" name="inference">
                 <template #header-extra><n-button v-if="!beginnerGuide.parameterStep" text size="small" :aria-label="t('parameterHelp.label')" @click.stop="openParameterHelp"><n-icon :component="InformationCircleOutline" size="18" /></n-button></template>
                 <p class="advanced-hint">{{ t('separate.advancedPanelHint') }}</p>
+                <div v-if="inferencePresetsAvailable" class="inference-preset-row" role="group" :aria-label="t('inference.presets.label')">
+                  <span class="inference-preset-row__label">{{ t('inference.presets.label') }}</span>
+                  <n-button
+                    v-for="preset in INFERENCE_PRESETS"
+                    :key="preset.id"
+                    size="tiny"
+                    :type="activeInferencePreset === preset.id ? 'primary' : 'default'"
+                    :secondary="activeInferencePreset !== preset.id"
+                    @click="applyInferencePreset(preset)"
+                  >
+                    {{ t(preset.labelKey) }}
+                  </n-button>
+                </div>
                 <div v-if="advancedParamsLoading" class="advanced-loading">
                   <n-spin size="small" />
                   <span>{{ t('separate.advancedPanelLoading') }}</span>
@@ -3205,6 +3264,10 @@ async function retryCurrentTask() {
                   <n-button size="small" secondary @click="job.status === 'failed' ? viewQueueJobLogs(job) : focusQueueJob(job)">
                     {{ job.status === 'failed' ? t('tasks.logs') : t('separate.viewTaskDetails') }}
                   </n-button>
+                  <TaskRecoveryActions
+                    :task="job.tasks.find(item => item.status === 'failed') || job.primary"
+                    @recover="handleRecovery"
+                  />
                   <n-button v-if="isNoResultSeparationJob(job)" size="small" quaternary type="error"
                     :loading="removingRunRecords" :disabled="removingRunRecords" @click="removeSeparationRunRecords([job])">
                     {{ t('workbench.removeRun') }}
@@ -5408,6 +5471,20 @@ async function retryCurrentTask() {
   color: var(--on-surface-muted);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.inference-preset-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+
+.inference-preset-row__label {
+  margin-right: 2px;
+  color: var(--on-surface-muted);
+  font-size: 12px;
 }
 
 .advanced-loading,

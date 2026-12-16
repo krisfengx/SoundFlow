@@ -22,6 +22,7 @@
  *   node scripts/dev-env.mjs env [--cn] [--isolated]
  *   node scripts/dev-env.mjs paths            # assert every pinned path is inside the checkout
  *   node scripts/dev-env.mjs python -- <args...>
+ *   node scripts/dev-env.mjs test:python -- <unittest args...>
  *   node scripts/dev-env.mjs run [--cn] [--isolated] -- <command> [args...]
  *
  * CN network policy is opt-in: --cn or SOUNDFLOW_CN_NETWORK=1.
@@ -34,6 +35,20 @@ import { formatReport } from './paths-check.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ENV_ROOT = path.join(ROOT, '.venv')
+/**
+ * 本仓库有两层 Python 环境，都是 `.venv/python/base/<ver>` 的**兄弟 venv**（互不嵌套）：
+ *
+ *   .venv/bootstrap           引导层。只装 pip + requests[socks]，用来装/升级运行时。
+ *                             没有 pymss / numpy / librosa / torch —— 所以不能拿它跑
+ *                             单元测试或 worker（会满屏 ModuleNotFoundError）。
+ *   .venv/python/runtime-envs/{cpu,cuda}
+ *                             推理运行时。pymss / pymss-core / numpy / librosa / torch /
+ *                             pyyaml / soundfile 全在这里，是 app 跑 worker 的那一层，
+ *                             也是 `python/requirements-ci.txt` 对齐的目标。
+ *
+ * 二者不能合并：引导层必须保持最小，否则升级运行时时会和自己已装的依赖打架。
+ * 需要跑测试就用 `test:python`（会自动选激活运行时），不要用 `python`。
+ */
 const VENV = path.join(ENV_ROOT, 'bootstrap')
 const IS_WIN = process.platform === 'win32'
 const VENV_PY = path.join(VENV, IS_WIN ? 'Scripts/python.exe' : 'bin/python')
@@ -316,19 +331,34 @@ function bootstrap() {
   return 0
 }
 
+/** The activated inference runtime (the layer that actually carries pymss / numpy /
+ *  librosa). `active-runtime.json` is written by the app; its `pythonPath` may be
+ *  absolute (current builds) or relative to `runtime-envs` (older ones), so both
+ *  are accepted, with a backend-derived fallback when the field is unusable. */
+function activeRuntimePython() {
+  const envsDir = path.join(ENV_ROOT, 'python', 'runtime-envs')
+  const pythonFor = backend => path.join(envsDir, String(backend), IS_WIN ? 'Scripts/python.exe' : 'bin/python')
+  let state = null
+  try {
+    state = JSON.parse(fs.readFileSync(path.join(envsDir, 'active-runtime.json'), 'utf8'))
+  } catch { return null }
+  const candidates = []
+  if (state.pythonPath) {
+    candidates.push(path.isAbsolute(state.pythonPath)
+      ? state.pythonPath
+      : path.join(envsDir, state.pythonPath))
+  }
+  if (state.backend) candidates.push(pythonFor(state.backend))
+  return candidates.find(candidate => fs.existsSync(candidate)) || null
+}
+
 /** Python unit tests need the full dependency set (pyyaml / librosa / pymss ...), while the
  *  bootstrap venv is intentionally minimal (requests[socks] only). After a legacy interpreter
  *  is removed, running them with the bootstrap Python fails on the first import. Prefer the
  *  activated inference runtime, which already carries the tested packages. */
 function pythonTestEnv(baseEnv) {
-  try {
-    const state = JSON.parse(fs.readFileSync(
-      path.join(ENV_ROOT, 'python', 'runtime-envs', 'active-runtime.json'), 'utf8'))
-    if (state.pythonPath && fs.existsSync(state.pythonPath)) {
-      return { ...baseEnv, SOUNDFLOW_PYTHON: String(state.pythonPath) }
-    }
-  } catch { /* No activated runtime yet: keep the bootstrap interpreter. */ }
-  return baseEnv
+  const runtime = activeRuntimePython()
+  return runtime ? { ...baseEnv, SOUNDFLOW_PYTHON: runtime } : baseEnv
 }
 
 /** Plugin API contract for `env:doctor`. Only meaningful once an inference runtime
@@ -427,6 +457,16 @@ function printPaths() {
 }
 
 // ------------------------------------------------------------ python / run
+/**
+ * Windows 上只有在需要解析 PATH 里的 .cmd/.bat（pnpm、cargo 之类）时才开 shell；
+ * 直接指向 python.exe 这类绝对路径时绝不能开 —— 一旦经过 cmd.exe，带空格的参数
+ * （`-c "print('a b')"`、`-k "some test"`）会被拆开，python 收到的是半截字符串。
+ */
+function shellFor(command) {
+  if (!IS_WIN) return false
+  return !fs.existsSync(command)
+}
+
 function execWithEnv() {
   if (!rest.length) {
     console.error('  [env] usage: node scripts/dev-env.mjs ' + (command === 'python' ? 'python -- <args>' : 'run [--cn] -- <command> [args]'))
@@ -444,7 +484,40 @@ function execWithEnv() {
     args = [cmd, ...args]
     cmd = py.command
   }
-  const r = spawnSync(cmd, args, { cwd: ROOT, stdio: 'inherit', shell: IS_WIN, env })
+  const r = spawnSync(cmd, args, { cwd: ROOT, stdio: 'inherit', shell: shellFor(cmd), env })
+  if (r.error) { console.error(`  [env] ${r.error.message}`); return 1 }
+  return r.status ?? 1
+}
+
+// --------------------------------------------------------------- test:python
+/**
+ * 单元测试要跑在**推理运行时**那一层：pymss / numpy / librosa / pyyaml 都装在那里，
+ * 而 `.venv/bootstrap` 是引导层（只有 pip + requests[socks]，负责装/升级运行时）。
+ * 以前 `test:python` 直接走 `python` 分支 = 跑在 bootstrap 上，于是满屏
+ * `No module named 'pymss'`。这里显式切到激活运行时，没有运行时才回退 bootstrap。
+ */
+function execPythonTests() {
+  if (!rest.length) {
+    console.error('  [env] usage: node scripts/dev-env.mjs test:python -- <python args>')
+    return 1
+  }
+  const env = pinnedEnv()
+  const runtime = activeRuntimePython()
+  const python = runtime || resolvePython()
+  if (!python) {
+    console.error('  [env] No Python found. Run `pnpm env:bootstrap` first.')
+    return 1
+  }
+  const pythonPath = typeof python === 'string' ? python : python.command
+  console.log(`  [env] test:python -> ${runtime ? 'active inference runtime' : 'bootstrap venv (no activated runtime)'}`)
+  console.log(`  [env]   ${pythonPath}`)
+  if (!runtime) {
+    console.error('  [env]   warning: bootstrap venv lacks pymss/numpy/librosa; '
+      + 'activate a runtime (pnpm env:bootstrap) or set SOUNDFLOW_PYTHON.')
+  }
+  const r = spawnSync(pythonPath, rest, {
+    cwd: ROOT, stdio: 'inherit', shell: shellFor(pythonPath), env: { ...env, SOUNDFLOW_PYTHON: pythonPath },
+  })
   if (r.error) { console.error(`  [env] ${r.error.message}`); return 1 }
   return r.status ?? 1
 }
@@ -482,7 +555,11 @@ function testAll() {
   return 0
 }
 
-const handlers = { setup, check, bootstrap, env: printEnv, paths: printPaths, python: execWithEnv, run: execWithEnv, 'test:all': testAll }
+const handlers = {
+  setup, check, bootstrap, env: printEnv, paths: printPaths,
+  python: execWithEnv, run: execWithEnv,
+  'test:python': execPythonTests, 'test:all': testAll,
+}
 if (!handlers[command]) {
   console.error(`  [env] unknown command: ${command}\n  available: ${Object.keys(handlers).join(', ')}`)
   process.exit(2)

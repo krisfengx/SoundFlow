@@ -5,6 +5,12 @@ import { invoke } from '@tauri-apps/api/core'
 import i18n from '@/i18n'
 import { isTauriRuntime, loadAppStore, saveAppStore } from '@/utils/appStore'
 import { useSettingsStore } from '@/stores/settings'
+import {
+  describeTaskReminder,
+  notifyTaskReminder,
+  type TaskReminderCounts,
+  type TaskReminderMode,
+} from '@/features/tasks/reminders'
 import { useModelStore, type ModelDefaultInferenceParams } from '@/stores/model'
 import { useAppStore } from '@/stores/app'
 import type { WorkflowEntry } from '@/stores/workflow'
@@ -112,6 +118,8 @@ export type SeparationTask = {
   logs: LogEntry[]
   nodeLogs?: WorkflowNodeLogs
   error?: string
+  /** Worker protocol error code (payload.code) for the last failure, e.g. MODEL_NOT_FOUND. */
+  errorCode?: string
   runConfig?: SeparationRunConfig
   nodeStates?: Record<string, WorkflowNodeState>
   nodeExecutionOrder?: string[]
@@ -463,6 +471,7 @@ function normalizeTask(task: Partial<SeparationTask>, windows = /^[A-Za-z]:|^\\\
       ? [...(task.logs || []), `${new Date().toLocaleTimeString()} 应用关闭或重启，任务已标记为中断。`].slice(-300)
       : (task.logs || []),
     error: interrupted ? '应用关闭或重启导致任务中断' : task.error,
+    errorCode: interrupted || typeof task.errorCode !== 'string' || !task.errorCode ? undefined : task.errorCode,
     runConfig: normalizedRunConfig,
     nodeStates: task.nodeStates,
     nodeExecutionOrder: Array.isArray(task.nodeExecutionOrder)
@@ -624,6 +633,65 @@ export const useTaskStore = defineStore('task', () => {
   const initialized = ref(false)
   const tasks = ref<SeparationTask[]>([])
   const workflowMetadataWaits = new Set<string>()
+
+  // One reminder per finished batch. The signature lets a re-run of the same batch notify again,
+  // while a batch that merely re-renders (progress ticks after the last task) stays quiet.
+  const batchReminderSignatures = new Map<string, string>()
+  const batchReminderTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  // Restored history is already finished; only batches that end after this point may notify.
+  const reminderArmedAt = Date.now()
+
+  function reminderKindByJob(tasksOfJob: SeparationTask[]): TaskReminderMode {
+    return tasksOfJob.some(task => task.runConfig?.runMode === 'workflow') ? 'workflow' : 'model'
+  }
+
+  function checkBatchReminder(jobId: string) {
+    const related = tasks.value.filter(task => taskJobId(task) === jobId)
+    if (!related.length || related.some(task => !isTerminalTaskStatus(task.status))) return
+    const counts: TaskReminderCounts = {
+      done: related.filter(task => task.status === 'done').length,
+      failed: related.filter(task => task.status === 'failed').length,
+      cancelled: related.filter(task => task.status === 'cancelled').length,
+    }
+    const finishedAt = Math.max(0, ...related.map(task => task.finishedAt || 0))
+    if (finishedAt < reminderArmedAt) return
+    const signature = [related.length, counts.done, counts.failed, counts.cancelled].join('/')
+    if (batchReminderSignatures.get(jobId) === signature) return
+    batchReminderSignatures.set(jobId, signature)
+    if (!useSettingsStore().taskNotifications) return
+    const text = describeTaskReminder(
+      (key, named) => i18n.global.t(key, named || {}),
+      reminderKindByJob(related),
+      counts,
+    )
+    void notifyTaskReminder(text)
+  }
+
+  function scheduleBatchReminder(jobId: string) {
+    const timer = batchReminderTimers.get(jobId)
+    if (timer) clearTimeout(timer)
+    batchReminderTimers.set(jobId, setTimeout(() => {
+      batchReminderTimers.delete(jobId)
+      checkBatchReminder(jobId)
+    }, 500))
+  }
+
+  // A batch is done when none of its tasks is still running. Watching the job/status projection
+  // keeps this independent of how many terminal event handlers run per task.
+  watch(
+    () => tasks.value.map(task => `${taskJobId(task)}\u0000${task.status}`),
+    (next) => {
+      const running = new Set<string>()
+      for (const entry of next) {
+        const [jobId, status] = entry.split('\u0000')
+        if (!isTerminalTaskStatus(status as TaskStatus)) running.add(jobId)
+      }
+      for (const entry of next) {
+        const [jobId] = entry.split('\u0000')
+        if (!running.has(jobId)) scheduleBatchReminder(jobId)
+      }
+    },
+  )
   const activeTaskId = ref<string | null>(null)
   // Session-only queue visibility. Persisted task/result history remains the
   // source for Results and recovery, while this set intentionally starts empty
@@ -1665,6 +1733,7 @@ export const useTaskStore = defineStore('task', () => {
       appendWorkflowNodeLogs(task, typeof event.payload?.nodeId === 'string' ? event.payload.nodeId : task.currentNodeId,
         errorRecord)
       const recoverable = Boolean(event.payload?.recoverable)
+      task.errorCode = typeof codeValue === 'string' && codeValue ? codeValue : undefined
       task.error = message
       task.message = message
       task.progressCurrent = undefined
@@ -1709,6 +1778,7 @@ export const useTaskStore = defineStore('task', () => {
         ? normalizedOutputs
         : outputsFromFiles(task.output, task.files, event.payload?.outputFormat || 'wav', task.outputPrefix, task.input, windowsPaths.value)
       task.error = undefined
+      task.errorCode = undefined
       touch(task)
       markTaskFinished(task, task.updatedAt)
       queuePersist()

@@ -61,6 +61,9 @@ let unmounted = false
 
 const isDark = computed(() => themeIsDark.value)
 const isStandaloneRoute = computed(() => route.path === '/editor' || route.path === '/workflow-node-editor' || route.path === '/workflow-simple-editor')
+// 沉浸工作台独占视口：隐藏全局标题栏与侧栏；离开路由后自动恢复。
+// karaoke 不属于沉浸路由，保留原生 TitleBar 和 SideNav。
+const isImmersiveRoute = computed(() => isStandaloneRoute.value)
 const isWorkflowNodeEditorRoute = computed(() => route.path === '/workflow-node-editor')
 const isWorkflowSimpleEditorRoute = computed(() => route.path === '/workflow-simple-editor')
 const isWorkflowEditorRoute = computed(() => isWorkflowNodeEditorRoute.value || isWorkflowSimpleEditorRoute.value)
@@ -69,9 +72,9 @@ const resolvedTheme = computed(() => {
   void isDark.value
   return getResolvedThemeTokens(settings.themeMode, settings.themeAccent)
 })
-const showStartupOnboarding = computed(() => bootReady.value && !isStandaloneRoute.value && settings.shouldShowStartupOnboarding)
+const showStartupOnboarding = computed(() => bootReady.value && !isImmersiveRoute.value && settings.shouldShowStartupOnboarding)
 const beginnerGuideEnabled = computed(() => bootReady.value && settings.initialized && isMainTaskOwner()
-  && !isStandaloneRoute.value && !showStartupOnboarding.value && !deferredUpdateModalVisible.value
+  && !isImmersiveRoute.value && !showStartupOnboarding.value && !deferredUpdateModalVisible.value
   && !manualUpdateModalVisible.value && !runtimeCorePromptVisible.value && !updates.isInstallOverlayVisible)
 const deferredUpdatePrompt = computed(() => updates.updateIsPrerelease
   ? t('settings.updatePrereleaseDeferredPrompt', { version: updates.latestVersion })
@@ -203,7 +206,7 @@ async function openManualUpdate(repair = false) {
 }
 
 function showRuntimeCorePrompt() {
-  if (!app.runtimeCoreUpdateSupported || runtimeCorePromptBlocked.value || !runtimeCoreUpdateAvailable.value || isStandaloneRoute.value) {
+  if (!app.runtimeCoreUpdateSupported || runtimeCorePromptBlocked.value || !runtimeCoreUpdateAvailable.value || isImmersiveRoute.value) {
     runtimeCorePromptVisible.value = false
     return
   }
@@ -325,7 +328,7 @@ watch([bootReady, () => updates.requiresManualInstall, () => updates.latestVersi
   showManualUpdatePrompt()
 }, { immediate: true })
 
-watch([bootReady, showStartupOnboarding, isStandaloneRoute, runtimeCoreUpdateAvailable, runtimeCorePromptBlocked, () => beginnerGuide.visible], () => {
+watch([bootReady, showStartupOnboarding, isImmersiveRoute, runtimeCoreUpdateAvailable, runtimeCorePromptBlocked, () => beginnerGuide.visible], () => {
   showRuntimeCorePrompt()
 }, { immediate: true })
 
@@ -340,7 +343,7 @@ const themeOverrides = computed(() => {
     <n-notification-provider>
       <n-message-provider>
         <n-dialog-provider>
-        <div class="app-shell" :inert="beginnerGuide.demoActive || undefined" :class="{ 'app-shell--editor': isStandaloneRoute, 'app-shell--workflow-node-editor': isStandaloneRoute && isWorkflowEditorRoute, 'app-shell--native-titlebar': isMacOS, 'no-animations': !settings.animationsEnabled }">
+        <div class="app-shell" :inert="beginnerGuide.demoActive || undefined" :class="{ 'app-shell--editor': isImmersiveRoute, 'app-shell--workflow-node-editor': isStandaloneRoute && isWorkflowEditorRoute, 'app-shell--native-titlebar': isMacOS, 'no-animations': !settings.animationsEnabled }">
           <div class="app-backdrop" />
           <TitleBar v-if="!isWorkflowEditorRoute || isMainTaskOwner()" />
           <div v-if="app.workerEventConnectionStatus === 'error'" class="worker-event-alert">
@@ -360,7 +363,7 @@ const themeOverrides = computed(() => {
             </n-alert>
           </div>
           <div class="app-body" :inert="showStartupOnboarding || beginnerGuide.demoActive || undefined">
-            <SideNav v-if="!isStandaloneRoute" />
+            <SideNav v-if="!isImmersiveRoute" />
             <main class="app-content">
               <!-- Keep the iframe document attached so navigation preserves running plugin tasks. -->
               <ToolsView v-if="toolsOpened" v-show="route.name === 'tools'" />
@@ -373,7 +376,7 @@ const themeOverrides = computed(() => {
             </main>
           </div>
           <transition name="boot-fade">
-            <div v-if="!bootReady && !isStandaloneRoute" class="boot-splash">
+            <div v-if="!bootReady && !isImmersiveRoute" class="boot-splash">
               <AppBrandMark class="boot-splash__mark" :size="58" shadow />
             <div class="boot-splash__copy">
               <strong>SoundFlow</strong>
@@ -382,8 +385,8 @@ const themeOverrides = computed(() => {
             </div>
           </transition>
           <StartupOnboarding v-if="showStartupOnboarding" />
-          <BeginnerGuide v-if="isMainTaskOwner() && !isStandaloneRoute" :enabled="beginnerGuideEnabled" />
-          <ViewportRecoveryOverlay :enabled="bootReady && !isStandaloneRoute" />
+          <BeginnerGuide v-if="isMainTaskOwner() && !isImmersiveRoute" :enabled="beginnerGuideEnabled" />
+          <ViewportRecoveryOverlay :enabled="bootReady && !isImmersiveRoute" />
         </div>
         <n-modal v-model:show="deferredUpdateModalVisible" preset="dialog" type="warning" :mask-closable="false" :closable="false">
           <template #header>

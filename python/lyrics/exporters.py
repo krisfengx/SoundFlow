@@ -75,34 +75,3 @@ def to_srt(lyrics: Lyrics) -> str:
         out.append(text)
         out.append("")
     return "\n".join(out)
-
-
-def to_krc(lyrics: Lyrics, *, offset_ms: int = 0) -> bytes:
-    """Lyrics → 酷狗 KRC 逐字歌词（二进制）。
-
-    文本结构（zlib 压缩 + 每字节 XOR 0x64 加密）::
-
-        [offset:0]
-        [start,duration]<start,duration,0>字<duration,0>字…
-
-    KRC 行格式：行头 [行起始ms, 行时长ms]，字标签 <字起始ms, 字时长ms, 0>
-    （第三字段为元音起始偏移，酷狗兼容用 0）。语言标记行可选，省略。
-    """
-    import zlib
-
-    rows: list[str] = [f"[offset:{offset_ms}]"]
-    for ln in lyrics.lines:
-        if not ln.words:
-            continue
-        start = ln.words[0].start + offset_ms
-        end = max(ln.words[-1].end + offset_ms, start + 1)
-        dur = end - start
-        parts = [f"[{start},{dur}]"]
-        for w in ln.words:
-            ws = max(w.start + offset_ms, start)
-            we = max(w.end + offset_ms, ws + 1)
-            parts.append(f"<{ws - start},{we - ws},0>{w.char}")
-        rows.append("".join(parts))
-    plain = "\n".join(rows).encode("utf-8")
-    compressed = zlib.compress(plain, 9)
-    return bytes(b ^ 0x64 for b in compressed)

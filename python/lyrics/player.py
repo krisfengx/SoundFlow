@@ -19,41 +19,71 @@ _TEMPLATE = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
 <style>
-  :root { --hl: #e8b4bc; --fg: #f2f2f7; --dim: rgba(242,242,247,.35); --mid: rgba(242,242,247,.6); }
+  :root {
+    --hl: #e8b4bc; --hl-soft: rgba(232,180,188,.16);
+    --fg: #f5f3f7; --mid: rgba(245,243,247,.66); --dim: rgba(245,243,247,.38);
+    --line: rgba(245,243,247,.10); --bg: #16151a;
+    --col: min(320px, 100%);
+  }
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { background: #1c1c22; color: var(--fg);
-         font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
-         height: 100vh; display: flex; overflow: hidden; }
-  .left { width: 40%; min-width: 280px; display: flex; flex-direction: column;
-          justify-content: center; align-items: center; padding: 40px; gap: 18px; }
-  .cover { width: min(320px, 60%); aspect-ratio: 1; background: #6a5c68;
-           border-radius: 24px; display: flex; align-items: center; justify-content: center; }
-  .cover svg { width: 55%; height: 55%; opacity: .55; }
-  .meta { text-align: left; width: min(320px, 60%); }
-  .meta .name { font-size: 24px; font-weight: 700; }
-  .meta .artist { color: var(--mid); font-size: 16px; margin-top: 4px; }
-  .controls { width: min(320px, 60%); display: flex; align-items: center; gap: 10px; }
-  .time { color: var(--mid); font-size: 12px; min-width: 34px; text-align: center;
+  body { background:
+           radial-gradient(90% 70% at 16% 6%, #2b2432 0%, rgba(43,36,50,0) 62%),
+           radial-gradient(70% 60% at 92% 100%, #241f2b 0%, rgba(36,31,43,0) 66%),
+           var(--bg);
+         color: var(--fg); font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+         height: 100vh; display: flex; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  /* 列内容可能高于窗口：外层滚动、内层用 margin:auto 居中，避免 justify-content:center 把顶部裁掉 */
+  .left { width: 38%; min-width: 300px; overflow-y: auto; overflow-x: hidden; display: flex;
+          scrollbar-width: thin; scrollbar-color: rgba(245,243,247,.14) transparent; }
+  .left::-webkit-scrollbar { width: 8px; }
+  .left::-webkit-scrollbar-track { background: transparent; }
+  .left::-webkit-scrollbar-thumb { background: rgba(245,243,247,.14); border-radius: 4px; }
+  .left-inner { margin: auto; width: 100%; padding: 32px clamp(20px, 4vw, 40px);
+                display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  /* 矮窗口（如半屏 546px 高）时按视口高度收缩，避免左栏溢出、接缝处冒出滚动条 */
+  .cover { width: min(var(--col), 46vh); aspect-ratio: 1; border-radius: 20px;
+           background: linear-gradient(150deg, #332b3c 0%, #221d29 72%);
+           border: 1px solid var(--line); box-shadow: 0 20px 44px rgba(0,0,0,.42);
+           display: flex; align-items: center; justify-content: center; }
+  .cover svg { width: 40%; height: 40%; opacity: .30; }
+  .meta { width: var(--col); text-align: left; }
+  .meta .name { font-size: 23px; font-weight: 700; line-height: 1.32; letter-spacing: .01em;
+                overflow-wrap: anywhere; }
+  .meta .artist { color: var(--mid); font-size: 14px; margin-top: 6px; }
+  .meta .artist:empty { display: none; }
+  .controls { width: var(--col); display: flex; align-items: center; gap: 12px; }
+  .time { color: var(--mid); font-size: 12px; min-width: 36px; text-align: center;
           font-variant-numeric: tabular-nums; }
   /* 平台式可点击/拖动进度条（网易云/Spotify 风） */
-  .bar { flex: 1; position: relative; height: 18px; cursor: pointer; touch-action: none; }
+  .bar { flex: 1; min-width: 0; position: relative; height: 18px; cursor: pointer; touch-action: none; }
   .bar-track { position: absolute; left: 0; right: 0; top: 50%; height: 4px;
-               transform: translateY(-50%); background: rgba(242,242,247,.22);
+               transform: translateY(-50%); background: rgba(245,243,247,.16);
                border-radius: 3px; transition: height .15s; }
   .bar:hover .bar-track, .bar.dragging .bar-track { height: 6px; }
   .bar-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
               background: var(--hl); border-radius: 3px; }
   .bar-thumb { position: absolute; top: 50%; left: 0; width: 12px; height: 12px;
                border-radius: 50%; background: #fff;
-               box-shadow: 0 1px 4px rgba(0,0,0,.45);
+               box-shadow: 0 1px 4px rgba(0,0,0,.5);
                transform: translate(-50%, -50%); opacity: 0; transition: opacity .15s;
                pointer-events: none; }
   .bar:hover .bar-thumb, .bar.dragging .bar-thumb { opacity: 1; }
-  #play { width: 44px; height: 44px; border-radius: 50%; border: none; cursor: pointer;
-          background: var(--hl); color: #fff; font-size: 18px; }
+  #play { width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; border: none;
+          cursor: pointer; background: var(--hl); color: #2a2028; font-size: 16px;
+          box-shadow: 0 8px 20px rgba(232,180,188,.22); transition: transform .12s, background .15s; }
+  #play:hover { background: #f0c3ca; transform: translateY(-1px); }
+  #play:active { transform: translateY(0); }
+  .status { width: var(--col); font-size: 11.5px; line-height: 1.4; color: var(--mid);
+            min-height: 16px; }
   .right { flex: 1; overflow: hidden; position: relative;
-           background: linear-gradient(135deg, #242028 0%, #1c1c22 100%); }
-  .scroll { position: absolute; inset: 0; overflow-y: auto; padding: 20vh 48px 60vh; }
+           background: linear-gradient(135deg, #241f28 0%, #16151a 78%); }
+  /* 只要纵向滚动：单写 overflow-y 时 x 轴会按 auto 计算，当前行放大 1.06 倍就会顶出横条 */
+  .scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden;
+            padding: 20vh 48px 60vh; scrollbar-width: thin; scrollbar-color: rgba(245,243,247,.18) transparent; }
+  .scroll::-webkit-scrollbar { width: 8px; }
+  .scroll::-webkit-scrollbar-track { background: transparent; }
+  .scroll::-webkit-scrollbar-thumb { background: rgba(245,243,247,.18); border-radius: 4px; }
+  .scroll::-webkit-scrollbar-thumb:hover { background: rgba(245,243,247,.28); }
   .line { font-size: clamp(20px, 2.6vw, 34px); font-weight: 700; margin: 28px 0;
           color: var(--dim); transition: color .3s, transform .3s; transform-origin: left center;
           cursor: pointer; }
@@ -69,18 +99,33 @@ _TEMPLATE = r"""<!doctype html>
   }
   /* 仅逐行模式：当前行整行纯色高亮 + 柔和背景条 */
   body.mode-line .line.active {
-    background: rgba(232, 180, 188, 0.10);
-    border-radius: 12px; padding: 8px 14px; margin-left: -14px;
+    background: var(--hl-soft); border-radius: 12px; padding: 8px 14px; margin-left: -14px;
   }
   body.mode-line .line.active .char {
     background: none; -webkit-background-clip: initial; background-clip: initial;
     color: var(--fg); -webkit-text-fill-color: currentColor;
   }
   .bg-line { font-size: clamp(14px, 1.6vw, 20px); font-weight: 500; }
+
+  /* 窄窗口（手机/分屏）：两栏改为上下堆叠，避免右栏被压成一条 */
+  @media (max-width: 560px) {
+    body { flex-direction: column; overflow-y: auto; height: auto; min-height: 100vh; }
+    .left { width: 100%; min-width: 0; overflow: visible; }
+    .left-inner { padding: 28px 20px 12px; }
+    .cover { max-width: 220px; }
+    .right { flex: none; }
+    .right .scroll { position: static; height: 58vh; padding: 24px 20px 28vh; }
+  }
+
+  /* 半屏/矮窗口：收紧留白并进一步缩小封面，让左栏正好一屏放下，接缝处不再出现滚动条 */
+  @media (max-height: 640px) {
+    .left-inner { gap: 12px; padding-top: 20px; padding-bottom: 20px; }
+    .cover { width: min(var(--col), 38vh); }
+  }
 </style>
 </head>
 <body class="__MODE_CLS__">
-  <div class="left">
+  <div class="left"><div class="left-inner">
     <div class="cover">
       <svg viewBox="0 0 24 24" fill="#8a7888"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
     </div>
@@ -98,7 +143,7 @@ _TEMPLATE = r"""<!doctype html>
       <button id="play">▶</button>
     </div>
     __MEDIA_TAG__
-  </div>
+  </div></div>
   <div class="right"><div class="scroll" id="scroll"></div></div>
 <script>
 const MODE = '__MODE__';  // karaoke=逐字填充 | line=仅逐行
@@ -315,52 +360,77 @@ _DUET_TEMPLATE = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
 <style>
-  :root { --hl: #e8b4bc; --fg: #f2f2f7; --dim: rgba(242,242,247,.35); --mid: rgba(242,242,247,.6); }
+  :root {
+    --hl: #e8b4bc; --hl-soft: rgba(232,180,188,.16);
+    --fg: #f5f3f7; --mid: rgba(245,243,247,.66); --dim: rgba(245,243,247,.38);
+    --line: rgba(245,243,247,.10); --bg: #16151a;
+    --col: min(320px, 100%);
+  }
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { background: #1c1c22; color: var(--fg);
-         font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
-         height: 100vh; display: flex; overflow: hidden; }
-  .left { width: 40%; min-width: 280px; display: flex; flex-direction: column;
-          justify-content: center; align-items: center; padding: 40px; gap: 14px; }
-  .cover { width: min(280px, 55%); aspect-ratio: 1; background: #6a5c68;
-           border-radius: 24px; display: flex; align-items: center; justify-content: center; }
-  .cover svg { width: 55%; height: 55%; opacity: .55; }
-  .meta { text-align: left; width: min(320px, 60%); }
-  .meta .name { font-size: 24px; font-weight: 700; }
-  .meta .artist { color: var(--mid); font-size: 16px; margin-top: 4px; }
-  .controls { width: min(320px, 60%); display: flex; align-items: center; gap: 10px; }
-  .time { color: var(--mid); font-size: 12px; min-width: 34px; text-align: center;
+  body { background:
+           radial-gradient(90% 70% at 16% 6%, #2b2432 0%, rgba(43,36,50,0) 62%),
+           radial-gradient(70% 60% at 92% 100%, #241f2b 0%, rgba(36,31,43,0) 66%),
+           var(--bg);
+         color: var(--fg); font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+         height: 100vh; display: flex; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  /* 列内容可能高于窗口：外层滚动、内层用 margin:auto 居中，避免 justify-content:center 把顶部裁掉 */
+  .left { width: 38%; min-width: 300px; overflow-y: auto; overflow-x: hidden; display: flex;
+          scrollbar-width: thin; scrollbar-color: rgba(245,243,247,.14) transparent; }
+  .left::-webkit-scrollbar { width: 8px; }
+  .left::-webkit-scrollbar-track { background: transparent; }
+  .left::-webkit-scrollbar-thumb { background: rgba(245,243,247,.14); border-radius: 4px; }
+  .left-inner { margin: auto; width: 100%; padding: 32px clamp(20px, 4vw, 40px);
+                display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  /* 矮窗口（如半屏 546px 高）时按视口高度收缩，避免左栏溢出、接缝处冒出滚动条 */
+  .cover { width: min(var(--col), 46vh); aspect-ratio: 1; border-radius: 20px;
+           background: linear-gradient(150deg, #332b3c 0%, #221d29 72%);
+           border: 1px solid var(--line); box-shadow: 0 20px 44px rgba(0,0,0,.42);
+           display: flex; align-items: center; justify-content: center; }
+  .cover svg { width: 40%; height: 40%; opacity: .30; }
+  .meta { width: var(--col); text-align: left; }
+  .meta .name { font-size: 23px; font-weight: 700; line-height: 1.32; letter-spacing: .01em;
+                overflow-wrap: anywhere; }
+  .meta .artist { color: var(--mid); font-size: 14px; margin-top: 6px; }
+  .meta .artist:empty { display: none; }
+  .controls { width: var(--col); display: flex; align-items: center; gap: 12px; }
+  .time { color: var(--mid); font-size: 12px; min-width: 36px; text-align: center;
           font-variant-numeric: tabular-nums; }
-  .bar { flex: 1; position: relative; height: 18px; cursor: pointer; touch-action: none; }
+  /* 平台式可点击/拖动进度条（网易云/Spotify 风） */
+  .bar { flex: 1; min-width: 0; position: relative; height: 18px; cursor: pointer; touch-action: none; }
   .bar-track { position: absolute; left: 0; right: 0; top: 50%; height: 4px;
-               transform: translateY(-50%); background: rgba(242,242,247,.22);
+               transform: translateY(-50%); background: rgba(245,243,247,.16);
                border-radius: 3px; transition: height .15s; }
   .bar:hover .bar-track, .bar.dragging .bar-track { height: 6px; }
   .bar-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
               background: var(--hl); border-radius: 3px; }
   .bar-thumb { position: absolute; top: 50%; left: 0; width: 12px; height: 12px;
-               border-radius: 50%; background: #fff; transform: translate(-50%, -50%);
-               opacity: 0; transition: opacity .15s; pointer-events: none; }
+               border-radius: 50%; background: #fff;
+               box-shadow: 0 1px 4px rgba(0,0,0,.5);
+               transform: translate(-50%, -50%); opacity: 0; transition: opacity .15s;
+               pointer-events: none; }
   .bar:hover .bar-thumb, .bar.dragging .bar-thumb { opacity: 1; }
-  #play { width: 44px; height: 44px; border-radius: 50%; border: none; cursor: pointer;
-          background: var(--hl); color: #fff; font-size: 18px; flex-shrink: 0; }
-  .track-switch { display: flex; gap: 6px; width: min(320px, 60%); }
-  .track-switch button { flex: 1; padding: 8px 0; border-radius: 10px; cursor: pointer;
-    border: 1px solid rgba(242,242,247,.18); background: rgba(242,242,247,.06);
-    color: var(--mid); font-size: 13px; transition: background .15s, color .15s; }
-  .track-switch button.on { background: var(--hl); color: #fff; border-color: transparent; }
-  .vol-row { width: min(320px, 60%); display: flex; align-items: center; gap: 8px; }
-  .vol-row label { font-size: 11px; color: var(--mid); width: 42px; flex-shrink: 0; }
-  .vol-row input[type=range] { flex: 1; accent-color: var(--hl); }
-  .status { width: min(320px, 60%); font-size: 11px; color: var(--mid); min-height: 14px; }
+  #play { width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; border: none;
+          cursor: pointer; background: var(--hl); color: #2a2028; font-size: 16px;
+          box-shadow: 0 8px 20px rgba(232,180,188,.22); transition: transform .12s, background .15s; }
+  #play:hover { background: #f0c3ca; transform: translateY(-1px); }
+  #play:active { transform: translateY(0); }
+  .status { width: var(--col); font-size: 11.5px; line-height: 1.4; color: var(--mid);
+            min-height: 16px; }
   .right { flex: 1; overflow: hidden; position: relative;
-           background: linear-gradient(135deg, #242028 0%, #1c1c22 100%); }
-  .scroll { position: absolute; inset: 0; overflow-y: auto; padding: 20vh 48px 60vh; }
+           background: linear-gradient(135deg, #241f28 0%, #16151a 78%); }
+  /* 只要纵向滚动：单写 overflow-y 时 x 轴会按 auto 计算，当前行放大 1.06 倍就会顶出横条 */
+  .scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden;
+            padding: 20vh 48px 60vh; scrollbar-width: thin; scrollbar-color: rgba(245,243,247,.18) transparent; }
+  .scroll::-webkit-scrollbar { width: 8px; }
+  .scroll::-webkit-scrollbar-track { background: transparent; }
+  .scroll::-webkit-scrollbar-thumb { background: rgba(245,243,247,.18); border-radius: 4px; }
+  .scroll::-webkit-scrollbar-thumb:hover { background: rgba(245,243,247,.28); }
   .line { font-size: clamp(20px, 2.6vw, 34px); font-weight: 700; margin: 28px 0;
           color: var(--dim); transition: color .3s, transform .3s; transform-origin: left center;
           cursor: pointer; }
   .line.past { color: var(--mid); }
   .line.active { color: var(--fg); transform: scale(1.06); }
+  /* 字级 \kf 渐进填充：当前字从左到右流动填色（与 ASS 同语义） */
   .line .char { color: var(--dim); }
   .line.past .char { color: var(--mid); }
   .line.active .char {
@@ -368,15 +438,63 @@ _DUET_TEMPLATE = r"""<!doctype html>
     -webkit-background-clip: text; background-clip: text;
     color: transparent; -webkit-text-fill-color: transparent;
   }
-  body.mode-line .line.active { background: rgba(232,180,188,.10); border-radius: 12px;
-    padding: 8px 14px; margin-left: -14px; }
-  body.mode-line .line.active .char { background: none; -webkit-background-clip: initial;
-    background-clip: initial; color: var(--fg); -webkit-text-fill-color: currentColor; }
+  /* 仅逐行模式：当前行整行纯色高亮 + 柔和背景条 */
+  body.mode-line .line.active {
+    background: var(--hl-soft); border-radius: 12px; padding: 8px 14px; margin-left: -14px;
+  }
+  body.mode-line .line.active .char {
+    background: none; -webkit-background-clip: initial; background-clip: initial;
+    color: var(--fg); -webkit-text-fill-color: currentColor;
+  }
   .bg-line { font-size: clamp(14px, 1.6vw, 20px); font-weight: 500; }
+  .track-switch { width: var(--col); display: flex; gap: 8px; }
+  .track-switch button { flex: 1; height: 34px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--line); background: rgba(245,243,247,.05);
+    color: var(--mid); font-size: 13px; transition: background .15s, color .15s, border-color .15s; }
+  .track-switch button:hover { color: var(--fg); border-color: rgba(245,243,247,.20); }
+  .track-switch button.on { background: var(--hl); color: #2a2028; border-color: transparent;
+    font-weight: 600; }
+  /* 音量行：标签定宽只影响列宽，不能再让四个汉字换行后压到滑轨上 */
+  .vol-row { width: var(--col); display: grid; grid-template-columns: 64px minmax(0, 1fr);
+    align-items: center; gap: 10px; }
+  .vol-row label { font-size: 12px; color: var(--mid); white-space: nowrap; }
+  /* 自绘滑轨：原生 accent-color 的拇指与 4px 细轨道不搭，且无法表达已填充比例 */
+  .vol-row input[type=range] { width: 100%; height: 20px; margin: 0; padding: 0;
+    background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+  .vol-row input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+    background: linear-gradient(to right, var(--hl) 0 var(--p, 100%),
+                rgba(245,243,247,.16) var(--p, 100%)); }
+  .vol-row input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px;
+    height: 12px; margin-top: -4px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+  .vol-row input[type=range]::-moz-range-track { height: 4px; border-radius: 2px;
+    background: rgba(245,243,247,.16); }
+  .vol-row input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px;
+    background: var(--hl); }
+  .vol-row input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border: 0;
+    border-radius: 50%; background: #fff; }
+  .vol-row input[type=range]:focus-visible { outline: 2px solid var(--hl); outline-offset: 3px;
+    border-radius: 4px; }
+
+  /* 窄窗口（手机/分屏）：两栏改为上下堆叠，避免右栏被压成一条 */
+  @media (max-width: 560px) {
+    body { flex-direction: column; overflow-y: auto; height: auto; min-height: 100vh; }
+    .left { width: 100%; min-width: 0; overflow: visible; }
+    .left-inner { padding: 28px 20px 12px; }
+    .cover { max-width: 220px; }
+    .right { flex: none; }
+    .right .scroll { position: static; height: 58vh; padding: 24px 20px 28vh; }
+  }
+
+  /* 半屏/矮窗口：收紧留白并进一步缩小封面，让左栏正好一屏放下，接缝处不再出现滚动条 */
+  @media (max-height: 640px) {
+    .left-inner { gap: 12px; padding-top: 20px; padding-bottom: 20px; }
+    .cover { width: min(var(--col), 38vh); }
+  }
 </style>
 </head>
 <body class="__MODE_CLS__">
-  <div class="left">
+  <div class="left"><div class="left-inner">
     <div class="cover"><svg viewBox="0 0 24 24" fill="#8a7888"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
     <div class="meta"><div class="name">__TITLE__</div><div class="artist">__ARTIST__</div></div>
     <div class="controls">
@@ -393,7 +511,7 @@ _DUET_TEMPLATE = r"""<!doctype html>
     <div class="vol-row"><label>伴奏音量</label><input id="instVol" type="range" min="0" max="1" step="0.01" value="1"></div>
     <div class="status" id="status">正在载入音频…</div>
     __MEDIA_ELEMS__
-  </div>
+  </div></div>
   <div class="right"><div class="scroll" id="scroll"></div></div>
 <script>
 const MODE = '__MODE__';
@@ -410,10 +528,11 @@ const statusEl = document.getElementById('status');
 const vocalVolEl = document.getElementById('vocalVol'), instVolEl = document.getElementById('instVol');
 let els = [], activeIdx = -1, dragging = false;
 
-// ---- Web Audio 单时钟双轨引擎（复刻 karaoke-main/ktv.js）----
+// ---- 双轨播放引擎（数据模式复刻 karaoke-main/ktv.js）----
 // data 模式：两轨 base64 → decodeAudioData → 两个 BufferSource 同刻 start（采样级对齐）。
-// link 模式：file:// 不能 fetch 相对路径，改用两个 <audio> + createMediaElementSource
-//   接入同一个 AudioContext，仍由 GainNode 控制、切换只改 gain（播放头不动）。
+// link 模式：file:// 不能 fetch 相对路径，而 createMediaElementSource() 对 file:// 的媒体会被
+//   Chrome 判为跨源并输出静音（进度照走、完全没有声音），所以外链版不走 Web Audio：
+//   两个 <audio> 直接输出，音量用 element.volume，切换只改人声音量、播放中按 currentTime 对齐。
 let audioCtx = null, vocalsGain = null, instGain = null;
 let vocalsBuffer = null, instBuffer = null;
 let vocalsSource = null, instSource = null;
@@ -439,16 +558,11 @@ async function loadData(uri) {
   return audioCtx.decodeAudioData(arr);
 }
 function initLinkElements() {
+  // 只取元素，不接 createMediaElementSource：file:// 下那样做会被静音。
   instEl = document.getElementById('instEl');
   vocalEl = document.getElementById('vocalEl');
-  if (instEl) {
-    const n = audioCtx.createMediaElementSource(instEl);
-    n.connect(instGain);
-  }
-  if (vocalEl) {
-    const n = audioCtx.createMediaElementSource(vocalEl);
-    n.connect(vocalsGain);
-  }
+  if (instEl) instEl.volume = parseFloat(instVolEl.value);
+  if (vocalEl) vocalEl.volume = parseFloat(vocalVolEl.value);
 }
 function duration() {
   if (SRC_MODE === 'link') {
@@ -473,17 +587,21 @@ function stopSources() {
   isPlaying = false;
 }
 function playAudio(offset = 0) {
-  initCtx();
   stopSources();
   const dur = duration();
   offset = Math.max(0, Math.min(offset, dur ? dur - 0.01 : 0));
-  audioStartTime = audioCtx.currentTime;
   audioOffset = offset;
   if (SRC_MODE === 'link') {
-    // 两个媒体元素一起定位、一起播放，播放头由同一 JS 调用对齐
-    if (instEl) { try { instEl.currentTime = offset; } catch (e) {} instEl.play().catch(() => {}); }
-    if (vocalEl) { try { vocalEl.currentTime = offset; } catch (e) {} if (trackMode === 'duet') vocalEl.play().catch(() => {}); }
+    // 两个媒体元素一起定位、一起播放，播放头由同一 JS 调用对齐；音量先落到元素上再播
+    if (instEl) { try { instEl.currentTime = offset; } catch (e) {} }
+    if (vocalEl) { try { vocalEl.currentTime = offset; } catch (e) {} }
+    applyGains();
+    if (instEl) instEl.play().catch(() => {});
+    if (vocalEl && trackMode === 'duet') vocalEl.play().catch(() => {});
   } else {
+    // 只有数据模式需要 AudioContext；外链版完全不碰 Web Audio，避免 file:// 被静音
+    initCtx();
+    audioStartTime = audioCtx.currentTime;
     if (instBuffer) {
       instSource = audioCtx.createBufferSource(); instSource.buffer = instBuffer;
       instSource.connect(instGain); instSource.start(audioStartTime, offset);
@@ -496,16 +614,28 @@ function playAudio(offset = 0) {
   isPlaying = true;
 }
 function pauseAudio() { audioOffset = getPos(); stopSources(); }
+// 自绘滑轨的填充比例；原生 range 的 value 只对 accent-color 生效，无法表达百分比
+function syncVol(el) {
+  if (el) el.style.setProperty('--p', (parseFloat(el.value) * 100) + '%');
+}
 function applyGains() {
-  if (!audioCtx) return;
+  syncVol(vocalVolEl); syncVol(instVolEl);
   const hasVocal = SRC_MODE === 'link' ? !!vocalEl : !!vocalsBuffer;
-  vocalsGain.gain.value = (trackMode === 'duet' && hasVocal) ? parseFloat(vocalVolEl.value) : 0;
-  instGain.gain.value = parseFloat(instVolEl.value);
-  // link 模式切原唱：人声元素补播（gain 已归位，位置跟主元素对齐）
-  if (SRC_MODE === 'link' && vocalEl && trackMode === 'duet' && isPlaying) {
-    try { if (Math.abs(vocalEl.currentTime - instEl.currentTime) > 0.08) vocalEl.currentTime = instEl.currentTime; } catch (e) {}
-    vocalEl.play().catch(() => {});
+  const vocalLevel = (trackMode === 'duet' && hasVocal) ? parseFloat(vocalVolEl.value) : 0;
+  const instLevel = parseFloat(instVolEl.value);
+  if (SRC_MODE === 'link') {
+    // 直出模式：音量就是元素音量，不依赖 AudioContext（它可能还没被手势激活）
+    if (vocalEl) vocalEl.volume = vocalLevel;
+    if (instEl) instEl.volume = instLevel;
+    if (vocalEl && trackMode === 'duet' && isPlaying) {
+      try { if (Math.abs(vocalEl.currentTime - instEl.currentTime) > 0.08) vocalEl.currentTime = instEl.currentTime; } catch (e) {}
+      vocalEl.play().catch(() => {});
+    }
+    return;
   }
+  if (!audioCtx) return;
+  vocalsGain.gain.value = vocalLevel;
+  instGain.gain.value = instLevel;
 }
 function setTrack(mode) {
   trackMode = mode;
@@ -515,8 +645,9 @@ function setTrack(mode) {
 }
 document.getElementById('modeDuet').addEventListener('click', () => setTrack('duet'));
 document.getElementById('modeKaraoke').addEventListener('click', () => setTrack('karaoke'));
-vocalVolEl.addEventListener('input', applyGains);
-instVolEl.addEventListener('input', applyGains);
+vocalVolEl.addEventListener('input', () => { syncVol(vocalVolEl); applyGains(); });
+instVolEl.addEventListener('input', () => { syncVol(instVolEl); applyGains(); });
+syncVol(vocalVolEl); syncVol(instVolEl);
 
 playBtn.addEventListener('click', () => {
   if (isPlaying) { pauseAudio(); playBtn.textContent = '▶'; }
@@ -564,7 +695,6 @@ bar.addEventListener('pointercancel', () => { dragging = false; bar.classList.re
 (async () => {
   requestAnimationFrame(tick);
   try {
-    initCtx();
     if (SRC_MODE === 'link') {
       initLinkElements();
       // 等两轨元数据就绪才能读 duration / 定位
@@ -573,6 +703,7 @@ bar.addEventListener('pointercancel', () => { dragging = false; bar.classList.re
         vocalEl ? new Promise(r => { if (vocalEl.readyState >= 1) return r(); vocalEl.addEventListener('loadedmetadata', r, { once: true }); }) : Promise.resolve(),
       ]);
     } else {
+      initCtx();
       [instBuffer, vocalsBuffer] = await Promise.all([loadData(INST_SRC), loadData(VOCAL_SRC)]);
     }
     const d = duration();
@@ -621,9 +752,10 @@ def build_duet_player_html(lyrics: Lyrics | None = None, *, lines_data: list | N
 
     link=False（默认，内嵌版）：两轨以 base64 data URI 内嵌为 JS 常量
       （本地 file:// 无法 fetch 相对路径，但可 fetch data: URI）。
-    link=True（外链版）：两轨用同目录相对文件名，HTML 通过 <audio> +
-      createMediaElementSource 接入同一 AudioContext（file:// 下可播）。
-    两种模式都由 GainNode 控制、切换只改增益，零错位。
+    link=True（外链版）：两轨用同目录相对文件名，由两个 <audio> 直接输出音频；
+      不使用 Web Audio，因为 createMediaElementSource() 对 file:// 的媒体会输出静音。
+      音量走 element.volume，播放/定位/切轨都按 currentTime 对齐。
+    data 模式由 GainNode 控制、切换只改增益，零错位。
     缺人声轨时退化为只有伴奏（伴唱）的播放器。
     """
     if lines_data is not None:

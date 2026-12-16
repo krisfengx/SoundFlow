@@ -34,19 +34,21 @@ function page({ failNames = [], switchRuntimeAfterFirstUpdate = false, cancelled
       } finally { inFlight-- }
     },
   }
+  const settings = { pluginDefaultsPolicy: 'review' }
   const scope = { computed, ref, nextTick: async callback => callback?.(), watch() {}, onMounted() {},
     canApplyPluginUpdate, pluginUpdateKey, pluginUpdateState, selectPluginUpdates, pluginNeedsAttention,
     useI18n: () => ({ t: key => key, locale: ref('zh-CN') }), usePluginMarketplace: () => market,
     pluginLocale: () => ({ title: '', description: '', tags: [], operations: {} }),
-    useRouter: () => ({ push() {} }), useAppStore: () => ({}), useSettingsStore: () => ({ pluginDefaultsPolicy: 'review' }),
+    useRouter: () => ({ push() {} }), useAppStore: () => ({}), useSettingsStore: () => settings,
+    hasActiveKaraokeTask: () => false,
     useDialog: () => ({ warning: options => confirmations.push(options) }),
     useMessage: () => ({ success: value => successes.push(value), warning: value => warnings.push(value),
       error: value => errors.push(value), info: value => infos.push(value) }),
   }
   const controller = vm.runInNewContext(`${code}\n({ selectMore, confirmUpdate, showUpdate, installDependencies, updateRuntime, showLogs,
     checkUpdates, openBatchUpdate, runBatchUpdate, showBatchUpdate, batchItems, batchSelected, batchDependencies, batchRunning,
-    toggleBatchItem, toggleBatchAll })`, scope)
-  return { controller, calls, warnings, confirmations, infos, successes, errors, market,
+    toggleBatchItem, toggleBatchAll, displayError })`, scope)
+  return { controller, calls, warnings, confirmations, infos, successes, errors, market, settings,
     get overlapping() { return overlapping } }
 }
 
@@ -141,6 +143,12 @@ test('update all attempts every plugin and reports partial failures', async () =
   assert.deepEqual(errors, ['plugins.batchUpdatePartial'])
 })
 
+test('audio tasks block plugin updates before RUNTIME_BUSY', () => {
+  const text = descriptor.scriptSetup.content
+  assert.match(text, /hasActiveKaraokeTask/)
+  assert.match(text, /plugins\.audioTaskRunning/)
+})
+
 test('a runtime switch or cancellation stops the remaining batch updates', async () => {
   for (const [options, warning] of [
     [{ switchRuntimeAfterFirstUpdate: true }, 'plugins.batchUpdateRuntimeChanged'],
@@ -153,4 +161,12 @@ test('a runtime switch or cancellation stops the remaining batch updates', async
     assert.deepEqual(calls.slice(1).map(call => call[1].name), ['alpha'])
     assert.equal(warnings.at(-1), warning)
   }
+})
+
+test('the error banner keeps the upstream error verbatim', () => {
+  const { controller: c, market } = page()
+  market.error.value = 'could not fetch plugin registry: gitcode: GitCode request rate limit reached; retry later.'
+  assert.equal(c.displayError.value, market.error.value)
+  market.error.value = 'RUNTIME_BUSY: runtime is in use'
+  assert.equal(c.displayError.value, 'plugins.audioTaskRunning')
 })

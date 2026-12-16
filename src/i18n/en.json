@@ -27,7 +27,8 @@
     "debug": "Diagnostics",
     "plugins": "Plugins",
     "lyrics": "Lyrics",
-    "lyricsApp": "Lyrics library"
+    "lyricsApp": "Lyrics library",
+    "karaoke": "Workbench"
   },
   "lyrics": {
     "title": "Lyrics Recognition",
@@ -99,10 +100,12 @@
     },
     "searchOnline": "Search lyrics online",
     "searchPlaceholder": "Song + artist, e.g. Love Story Taylor Swift",
+    "searchSources": "Lyric sources",
+    "allSources": "All sources",
     "searchBtn": "Search",
     "noResults": "No matching lyrics found",
     "useResult": "Use",
-    "lyricsFetched": "Lyrics imported (source: NetEase)",
+    "lyricsFetched": "Lyrics imported",
     "platformWordLevel": "Platform word-level lyrics acquired (human-verified timing, no alignment needed, best precision)",
     "resultsTitle": "Results",
     "clearResults": "Clear results",
@@ -175,7 +178,6 @@
     "ktvDuetVariantEvenLink": "Even-spread linked · evenly distributed word timings, small HTML, keep it beside the two audio files",
     "ktvDuetVariantsHint": "Select at least one version; processing is blocked when none is selected.",
     "ktvDuetNeedVariants": "Select at least one duet KTV player version in KTV settings.",
-    "ktvDuetEvenLocked": "An even-spread player (embedded or linked) is selected: even-spread mode is on and locked. Uncheck it to unlock.",
     "openTtml": "Open TTML",
     "openFolder": "Open folder",
     "backendLog": "Backend live log",
@@ -268,7 +270,18 @@
     "batchVocalsDirPlaceholder": "Empty = each product folder separated/; or pick a folder matched by song name",
     "existingVocals": "Existing vocals (optional, skips separation)",
     "outputDirPlaceholderDir": "Output directory (default = <media dir>/<song name>/, one subfolder per song)",
-    "vocalsStaleFallback": "Existing vocals path did not match a usable vocals track; falling back to separation"
+    "vocalsStaleFallback": "Existing vocals path did not match a usable vocals track; falling back to separation",
+    "waveform": {
+      "title": "Waveform timeline",
+      "caption": "Drag a block or its edges to retime a line; click the waveform to seek",
+      "waveformArea": "Audio waveform, click to seek",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit",
+      "loading": "Loading waveform…",
+      "lineStart": "Start of line {id}",
+      "lineEnd": "End of line {id}"
+    }
   },
   "common": {
     "cancel": "Cancel",
@@ -540,7 +553,13 @@
     "vrEnablePostProcess": "VR Post Process",
     "vrPostProcessThreshold": "VR Post-process Threshold",
     "vrHighEndProcess": "VR High-end Process",
-    "invalidChunkSize": "The chunk size does not meet this model's requirements. Use {values} samples."
+    "invalidChunkSize": "The chunk size does not meet this model's requirements. Use {values} samples.",
+    "presets": {
+      "speed": "Speed",
+      "balanced": "Balanced",
+      "quality": "Quality",
+      "label": "Preset"
+    }
   },
   "tasks": {
     "logs": "Logs",
@@ -1579,7 +1598,29 @@
     "updateRestartRequiredTitle": "Application exit required",
     "updateRestartRequiredHint": "The update is ready, but the application could not exit automatically. Close and reopen it; if the version is unchanged, check for updates again.",
     "updateRetryExit": "Retry exit",
-    "updateCloseApplication": "Close application"
+    "updateCloseApplication": "Close application",
+    "taskNotification": {
+      "separation": {
+        "completed": "Separation finished",
+        "partialFailure": "Separation finished with failures",
+        "failed": "Separation failed",
+        "finished": "Separation stopped"
+      },
+      "workflow": {
+        "completed": "Workflow finished",
+        "partialFailure": "Workflow finished with failures",
+        "failed": "Workflow failed",
+        "finished": "Workflow stopped"
+      },
+      "allCompleted": "{count} task(s) completed",
+      "allFailed": "{count} task(s) failed",
+      "completedCount": "{count} completed",
+      "failedCount": "{count} failed",
+      "cancelledCount": "{count} cancelled",
+      "separator": ", "
+    },
+    "taskNotifications": "Notify when a batch finishes",
+    "taskNotificationsHint": "Show a Windows notification after separations or workflows finish, useful when the window is minimized to the tray."
   },
   "debug": {
     "title": "Runtime Diagnostics",
@@ -2416,6 +2457,7 @@
     "legacyPluginsMoved": "These plugins use the old (v1) format and were moved out of the load path: {names}. Reinstall a current version from the plugin marketplace.",
     "notVerified": "Not verified",
     "busyRetry": "Plugin management is busy. Retry when the current request finishes.",
+    "audioTaskRunning": "An audio task is still using the runtime. Wait for it to finish, or stop it on its page before updating plugins.",
     "workspaceSubtitle": "Plugin page for {plugin}",
     "workspaceMissing": "This plugin page is unavailable. The plugin may be disabled or uninstalled.",
     "manuallyInstalled": "Manually installed pymss plugin. Manage its files and dependencies outside this marketplace.",
@@ -2851,5 +2893,13 @@
     "aboutCard": "About",
     "aboutBody": "The lyrics library runs the upstream 163MusicLyrics (Apache-2.0) application unmodified, so features and UI match upstream exactly; replace vendor/163MusicLyrics to update.",
     "openUpstream": "View upstream project"
+  },
+  "taskRecovery": {
+    "action": {
+      "runtime": "Fix runtime",
+      "parameters": "Adjust parameters",
+      "models": "Get model",
+      "input": "Pick input again"
+    }
   }
 }

@@ -131,6 +131,7 @@ const {
   locale,
   animationsEnabled,
   developerMode,
+  taskNotifications,
   dataRoot,
   modelDir,
   outputDir,
@@ -1766,6 +1767,15 @@ onMounted(async () => {
               </div>
               <div class="setting-row__control">
                 <n-switch v-model:value="animationsEnabled" />
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-row__label">
+                <label class="setting-row__title">{{ t('settings.taskNotifications') }}</label>
+                <p class="setting-row__hint">{{ t('settings.taskNotificationsHint') }}</p>
+              </div>
+              <div class="setting-row__control">
+                <n-switch v-model:value="taskNotifications" />
               </div>
             </div>
           </div>

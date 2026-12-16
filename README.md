@@ -45,7 +45,7 @@
 
 ## About
 
-SoundFlow is a standalone desktop project built on [the upstream desktop project](https://github.com/pymss-project/pymss-studio) around one addition: an **end-to-end lyric timeline workspace**. The upstream desktop app (Tauri + Vue + Python Worker around the [pymss](https://github.com/pymss-project/pymss) separation engine) stays intact — model library, separation jobs, workflows, stem editor, audio tools and plugin marketplace — and a new **Lyrics** page takes an audio file plus LRC / plain text / ASR transcription through forced alignment, word-level editing and multi-format export (LRC, TTML, SRT, KRC, ASS, JSON, standalone HTML players).
+SoundFlow is a standalone desktop project built on [the upstream desktop project](https://github.com/pymss-project/pymss-studio) around one addition: an **end-to-end lyric timeline workspace**. The upstream desktop app (Tauri + Vue + Python Worker around the [pymss](https://github.com/pymss-project/pymss) separation engine) stays intact — model library, separation jobs, workflows, stem editor, audio tools and plugin marketplace — and a new **Lyrics** page takes an audio file plus LRC / plain text / ASR transcription through forced alignment, word-level editing and multi-format export (LRC, TTML, SRT, ASS, JSON, standalone HTML players).
 
 Separation and alignment run locally. Preparing runtimes, models, or optional components requires a network connection; downloaded models can then process local audio.
 
@@ -124,7 +124,7 @@ Double-click the root [`dev-local.bat`](./dev-local.bat) (equivalent to `pnpm de
 
 | Area | Capabilities |
 | --- | --- |
-| Lyric timeline (new) | Import LRC or plain text, or transcribe audio; align with Qwen3-ForcedAligner / WhisperX+DP / Paraformer / MMS / TIFA; edit word-level timings; export LRC, TTML, SRT, KRC, ASS, JSON and standalone HTML players, including dual-track KTV players with live original/accompaniment switching. |
+| Lyric timeline (new) | Import LRC or plain text, or transcribe audio; align with Qwen3-ForcedAligner / WhisperX+DP / Paraformer / MMS / TIFA; edit word-level timings; export LRC, TTML, SRT, ASS, JSON and standalone HTML players, including dual-track KTV players with live original/accompaniment switching. |
 | Lyrics model manager (new) | 15 models grouped as `asr` / `alignment` / `diarization` / `separation`, with download-source selection (ModelScope / HF mirror / HTTP), verification, cleanup and card/list views. |
 | Source separation | Import audio, video, or folders; process batches; select model outputs, device, format, folder layout, and naming rules. |
 | Model ensembles | Select multiple models and output stems, configure an ensemble algorithm and weights, and save the combined output. |
@@ -174,9 +174,9 @@ All files are written to the task output directory, prefixed with the audio stem
 | `<stem>.ass`, `<stem>.lyric.ass` | Word-by-word KTV ASS and line-by-line ASS. |
 | `<stem>.lrc` / `<stem>.enhanced.lrc` | Standard / enhanced LRC. |
 | `<stem>.ttml`, `<stem>.furigana.ttml` | Apple Music / AMLL-style TTML and the furigana variant. |
-| `<stem>.srt`, `<stem>.krc` | SRT subtitles and KRC (Kugou) lyrics. |
+| `<stem>.srt` | Line-level SRT. The SRT format has no word-level timing; use `.ass` / `.enhanced.lrc` / `.ttml` for that. |
 | `<stem>.player.html`, `<stem>.lyric.player.html`, `<stem>.source.player.html` | Standalone players: word-level, line-level, original LRC timeline. |
-| `<stem>.even.lyrics.json`, `.even.ass`, `.even.player.html` | Even-spread baseline (only when enabled). |
+| `<stem>.even.lyrics.json`, `.even.ass`, `.even.player.html`, `.even.lyric.ass`, `.even.lyric.player.html` | Even-spread baseline, word-level and line-level (only when enabled). |
 | `<stem>.ktv.player.html`, `<stem>.ktv.link.player.html`, `<stem>.ktv.even.player.html`, `<stem>.ktv.even.link.player.html` | Dual-track KTV players, one per selected variant; audio tracks are copied into the same folder. Without a dedicated KTV directory they live under `<output>/ktv-player/`. |
 | `<stem>.source.lrc` / `.source.txt` | Archived input lyrics. |
 
@@ -479,7 +479,7 @@ pnpm worker -- list_models --payload '{}'
 | Frontend | Vue 3, TypeScript, Vite, Pinia, Vue Router, Vue I18n, and Naive UI; workflow node editing uses LiteGraph. |
 | Desktop backend | Tauri v2 and Rust for dialogs, process orchestration, persistence, updates, and windows. |
 | Worker | Python JSON protocol for models, inference, workflows, and audio processing. |
-| Lyrics pipeline (SoundFlow) | `python/worker_lyrics.py`, `python/worker_lyrics_models.py` and `python/lyrics/*`: ASR, forced alignment, DP matching, ASS/TTML/LRC/SRT/KRC/player exporters and the model store. |
+| Lyrics pipeline (SoundFlow) | `python/worker_lyrics.py`, `python/worker_lyrics_models.py` and `python/lyrics/*`: ASR, forced alignment, DP matching, ASS/TTML/LRC/SRT/player exporters and the model store. |
 | Separation engine | External `pymss` / `pymss-core` packages. This repository integrates the desktop application rather than implementing core separation algorithms. |
 
 ```mermaid
@@ -492,7 +492,7 @@ flowchart LR
   UI --> Editor[Stem editing and mix export]
   UI --> Lyrics[Lyrics workbench]
   Lyrics --> LyWorker[worker_lyrics + python/lyrics]
-  LyWorker --> Files[LRC / TTML / ASS / SRT / KRC / player.html]
+  LyWorker --> Files[LRC / TTML / ASS / SRT / player.html]
 ```
 
 ```text

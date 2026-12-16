@@ -36,6 +36,34 @@ use state::AppState;
 use tauri::{Emitter, Manager};
 
 
+/// Surface colour WebView2 should paint before the first document arrives.
+///
+/// The window is revealed at `PageLoadEvent::Started`, which is earlier than the first paint;
+/// WebView2's default background is white, so a dark-theme launch would flash white for as long
+/// as the dev server (or the bundle) takes to answer. Painting the app's own surface colour first
+/// turns that flash into a plain, correctly coloured window that the boot skeleton then fills in.
+fn startup_surface_color(app: &tauri::AppHandle) -> tauri::window::Color {
+    const DARK: (u8, u8, u8) = (0x11, 0x13, 0x18);
+    const LIGHT: (u8, u8, u8) = (0xf7, 0xf8, 0xfb);
+    // Same keys index.html reads, so the pre-paint colour cannot disagree with the document.
+    let mode = crate::storage::read_app_store(app, "app-settings")
+        .ok()
+        .and_then(|value| value.get("themeMode").and_then(|item| item.as_str()).map(str::to_string))
+        .unwrap_or_else(|| "system".into());
+    let dark = match mode.as_str() {
+        "dark" => true,
+        "light" => false,
+        // "system" follows the native window theme, which is what the media query would do.
+        _ => app
+            .get_webview_window("main")
+            .and_then(|window| window.theme().ok())
+            .map(|theme| theme == tauri::Theme::Dark)
+            .unwrap_or(true),
+    };
+    let (red, green, blue) = if dark { DARK } else { LIGHT };
+    tauri::window::Color(red, green, blue, 255)
+}
+
 fn main() {
     if let Some(code) = commands::plugin_host::run_capabilities_cli() {
         std::process::exit(code);
@@ -76,19 +104,23 @@ fn main() {
         .register_uri_scheme_protocol("pymss-plugin", |ctx, request| {
             plugin_views::serve_view(ctx.app_handle(), &request)
         })
-        .on_page_load(|webview, payload| {
-            // The inline shell in index.html reveals the window as soon as its boot
-            // skeleton is painted, so this is only the fallback for a page that never
-            // runs that script (error pages, third-party shells).
-            if payload.event() != tauri::webview::PageLoadEvent::Finished {
-                return;
-            }
+        .on_page_load(|webview, _payload| {
+            // Show at PageLoadEvent::Started, like the upstream shell: the window must not wait
+            // for the whole module graph, because in dev Vite answers the first request only
+            // after its dependency scan. The document paints its own background before any
+            // component exists, and the boot skeleton in index.html takes over from there.
             let window = webview.window();
+            // This hook runs for Started and Finished; only the first pass may log the marker,
+            // otherwise every launch records two "window shown" timestamps.
+            let already_visible = window.is_visible().unwrap_or(false);
             if !cfg!(target_os = "macos") {
                 let _ = window.set_decorations(false);
             }
             let _ = window.show();
             let _ = window.set_focus();
+            if !already_visible {
+                session_log::early("INFO", "app.window_revealed", "main window shown");
+            }
         })
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed)
@@ -124,6 +156,10 @@ fn main() {
         .setup(|app| {
             let _ = session_log::init_session_log(app.handle());
             python::worker::recover_audio_output_temps(app.handle());
+            // Before anything can show the window.
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_background_color(Some(startup_surface_color(app.handle())));
+            }
             tray::setup(app.handle())?;
             // Watchdog: the window is created hidden and normally revealed by the
             // inline script in index.html. If that call never arrives (a broken
@@ -131,7 +167,7 @@ fn main() {
             // running with no visible surface.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(3000));
+                std::thread::sleep(std::time::Duration::from_millis(1500));
                 let Some(window) = handle.get_webview_window("main") else { return };
                 if window.is_visible().unwrap_or(false) {
                     return;
@@ -158,6 +194,8 @@ fn main() {
             commands::plugin_host::plugin_host_render,
             commands::plugin_host::plugin_host_cancel_render,
             commands::plugin_host::plugin_host_cleanup_render,
+            commands::task_notification::task_notification_supported,
+            commands::task_notification::notify_task_result,
             commands::app_cmd::cancel_task,
             commands::app_cmd::cancel_model_download,
             commands::app_cmd::write_frontend_log,
@@ -257,6 +295,8 @@ fn main() {
             commands::app_cmd::open_workflow_node_editor_window,
             commands::app_cmd::open_workflow_simple_editor_window,
             commands::app_cmd::pick_media_files,
+            commands::app_cmd::pick_single_media_file,
+            commands::app_cmd::pick_merge_media_files,
             commands::app_cmd::pick_lyrics_files,
             commands::app_cmd::pick_audio_files,
             commands::app_cmd::pick_single_audio_file,
@@ -281,6 +321,9 @@ fn main() {
             commands::app_cmd::lyrics_model_status,
             commands::app_cmd::start_env_check,
             commands::app_cmd::start_lyrics,
+            commands::app_cmd::start_karaoke_task,
+            commands::app_cmd::save_karaoke_frames,
+            commands::app_cmd::delete_karaoke_frames,
             commands::app_cmd::open_path,
             commands::app_cmd::start_lyrics_model_download,
             commands::app_cmd::start_model_dir_migration,

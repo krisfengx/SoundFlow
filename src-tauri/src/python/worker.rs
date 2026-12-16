@@ -28,7 +28,49 @@ fn requires_background_result(command: &str) -> bool {
     matches!(command, "audio_tools" | "export_editor_mix" | "manage_plugin" | "run_operation")
 }
 
-fn take_cancelled_tasks(cancelled: &Mutex<HashSet<String>>, registered: &[String]) -> Vec<String> {
+/// How long a cancelled inference worker may take to finish its current chunk and exit.
+pub(crate) const COOPERATIVE_CANCEL_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// Commands whose workers poll the cancellation request file between processing chunks.
+///
+/// `infer` and `lyrics` check the file in every progress report (worker_infer.py,
+/// worker_lyrics.py); `infer_workflow` checks it in the graph progress and execution callbacks
+/// (worker_workflows.py), which are the only progress channel a workflow run has.
+fn cooperates_with_cancellation(command: &str) -> bool {
+    matches!(command, "infer" | "infer_workflow" | "lyrics")
+}
+
+/// Cancellation request path for one inference request.
+///
+/// It lives in the app's own temp directory: Studio never writes outside its data root.
+pub(crate) fn cancel_request_path(app: &AppHandle, operation_id: &str) -> AppResult<PathBuf> {
+    let directory = storage::temp_dir(app)?;
+    // Nothing else creates this directory before the first worker starts.
+    std::fs::create_dir_all(&directory)?;
+    Ok(directory.join(format!("worker-cancel-{operation_id}")))
+}
+
+/// Names the cancellation request file in an inference payload.
+pub(crate) fn attach_cancel_request(payload: &mut Value, path: &Path) -> AppResult<()> {
+    payload
+        .as_object_mut()
+        .ok_or_else(|| AppError::Worker("invalid inference request".into()))?
+        .insert("cancelFile".into(), Value::String(path.to_string_lossy().into_owned()));
+    Ok(())
+}
+
+/// Drops the cancellation registration and the request file once a task is over.
+pub(crate) fn release_cancel_request(state: &AppState, task_ids: &[String], path: &Path) {
+    if let Ok(mut requests) = state.cancel_requests.lock() {
+        for task_id in task_ids {
+            requests.remove(task_id);
+        }
+    }
+    // The worker may already have exited without the file ever being created.
+    let _ = std::fs::remove_file(path);
+}
+
+pub(crate) fn take_cancelled_tasks(cancelled: &Mutex<HashSet<String>>, registered: &[String]) -> Vec<String> {
     let Ok(mut cancelled) = cancelled.lock() else { return Vec::new() };
     registered.iter().filter(|id| cancelled.remove(*id)).cloned().collect()
 }
@@ -91,7 +133,7 @@ static PAYLOAD_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 // Core packages are updated in the active environment. Hold a shared lease for every worker
 // using that interpreter, and an exclusive lease for pip, including the process-start window.
-static RUNTIME_ACCESS: Mutex<RuntimeAccess> = Mutex::new(RuntimeAccess {
+pub(crate) static RUNTIME_ACCESS: Mutex<RuntimeAccess> = Mutex::new(RuntimeAccess {
     users: 0,
     updating: false,
     installing_plugins: 0,
@@ -127,13 +169,13 @@ pub(crate) fn acquire_plugin_source_update() -> AppResult<impl Drop> {
 }
 
 #[derive(Default)]
-struct RuntimeAccess {
+pub(crate) struct RuntimeAccess {
     users: usize,
     updating: bool,
     installing_plugins: usize,
 }
 
-struct RuntimeAccessGuard<'a> {
+pub(crate) struct RuntimeAccessGuard<'a> {
     access: &'a Mutex<RuntimeAccess>,
     updating: bool,
     installing_plugins: bool,
@@ -216,7 +258,7 @@ fn select_worker_python(
     ))
 }
 
-fn acquire_runtime_access<'a>(
+pub(crate) fn acquire_runtime_access<'a>(
     access: &'a Mutex<RuntimeAccess>,
     command: &str,
 ) -> AppResult<Option<RuntimeAccessGuard<'a>>> {
@@ -798,7 +840,7 @@ fn apply_plugin_source_override(cmd: &mut Command, developer_mode: bool, source:
     Ok(())
 }
 
-fn build_worker_command(
+pub(crate) fn build_worker_command(
     app: &AppHandle,
     command: &str,
     payload_file: Option<&PathBuf>,
@@ -1037,7 +1079,7 @@ fn emit_worker_stderr(app: &AppHandle, line: String, command: &str, operation_id
     );
 }
 
-fn forward_python_terminal_log(app: &AppHandle, line: &str) -> bool {
+pub(crate) fn forward_python_terminal_log(app: &AppHandle, line: &str) -> bool {
     let Some(line) = line.strip_prefix(PYTHON_TERMINAL_LOG_PREFIX) else {
         return false;
     };
@@ -1045,7 +1087,7 @@ fn forward_python_terminal_log(app: &AppHandle, line: &str) -> bool {
     true
 }
 
-fn emit_batch_stderr(app: &AppHandle, task_ids: &[String], line: String) {
+pub(crate) fn emit_batch_stderr(app: &AppHandle, task_ids: &[String], line: String) {
     let mut record = legacy_stderr(&line);
     if task_ids.len() == 1 {
         record.task_id = task_ids.first().cloned();
@@ -1067,7 +1109,7 @@ fn emit_batch_stderr(app: &AppHandle, task_ids: &[String], line: String) {
     }
 }
 
-fn native_worker_failure(code: Option<i32>) -> Option<String> {
+pub(crate) fn native_worker_failure(code: Option<i32>) -> Option<String> {
     let status = code? as u32;
     let reason = match status {
         0xC0000005 => "Windows access violation",
@@ -1088,7 +1130,7 @@ fn worker_stage(envelope: &WorkerEnvelope, fallback_task_id: &str) -> Option<(St
     Some((envelope.task_id.as_deref().unwrap_or(fallback_task_id).to_string(), stage.to_string()))
 }
 
-fn emit_task_error_to_all(app: &AppHandle, task_ids: &[String], message: String) {
+pub(crate) fn emit_task_error_to_all(app: &AppHandle, task_ids: &[String], message: String) {
     emit_task_error_details_to_all(app, task_ids, message, None, Value::Null);
 }
 
@@ -1188,7 +1230,7 @@ pub(crate) fn log_worker_event(app: &AppHandle, command: &str, envelope: &mut Wo
     log_worker_event_with_scope(app, command, envelope, None, None);
 }
 
-fn log_worker_event_with_scope(
+pub(crate) fn log_worker_event_with_scope(
     app: &AppHandle,
     command: &str,
     envelope: &mut WorkerEnvelope,
@@ -1386,7 +1428,7 @@ fn is_noisy_worker_event(event_type: &str) -> bool {
     lower.contains("progress") || lower.contains("chunk") || lower.contains("heartbeat")
 }
 
-fn log_worker_parse_error(
+pub(crate) fn log_worker_parse_error(
     app: &AppHandle,
     command: &str,
     task_id: Option<&str>,
@@ -1409,7 +1451,7 @@ fn log_worker_parse_error(
     session_log::append_record(app, record)
 }
 
-fn is_background_terminal_event(command: &str, event_type: &str) -> bool {
+pub(crate) fn is_background_terminal_event(command: &str, event_type: &str) -> bool {
     match command {
         "delete_model" => matches!(
             event_type,
@@ -1466,7 +1508,7 @@ fn is_background_terminal_event(command: &str, event_type: &str) -> bool {
     }
 }
 
-fn mark_task_terminal(app: &AppHandle, task_id: &str) {
+pub(crate) fn mark_task_terminal(app: &AppHandle, task_id: &str) {
     if let Ok(mut terminal) = app.state::<AppState>().terminal_tasks.lock() {
         terminal.insert(task_id.to_string());
     }
@@ -1512,7 +1554,7 @@ pub(crate) fn cleanup_editor_export_temp_files(directory: &Path, task_id: &str) 
     }
 }
 
-fn read_lossy_lines<R: Read>(reader: R, mut on_line: impl FnMut(String)) {
+pub(crate) fn read_lossy_lines<R: Read>(reader: R, mut on_line: impl FnMut(String)) {
     let mut reader = BufReader::new(reader);
     let mut buf = Vec::new();
     loop {
@@ -1547,7 +1589,7 @@ fn worker_stdout_diagnostic(command: &str, operation_id: &str, line: &str) -> Lo
     record
 }
 
-fn is_rocm_offload_arch_diagnostic(line: &str) -> bool {
+pub(crate) fn is_rocm_offload_arch_diagnostic(line: &str) -> bool {
     let message = line.trim();
     message.starts_with("Fatal error in launcher: Unable to create process using")
         || message.contains("offload-arch failed with return code")
@@ -1747,6 +1789,25 @@ fn spawn_worker_background_inner(
     mut payload: Value,
     operation_id: String,
 ) -> AppResult<()> {
+    // A single-file `infer` is served by a resident process that keeps its imports (and whatever
+    // the runtime keeps loaded) between files. `eligible` returns `None` whenever anything is
+    // uncertain, and `try_spawn` returns `false` when it could not take the task, so this branch
+    // can only ever fall back to the one-shot path below — it never fails a task by itself.
+    if let Some(slot) = super::warm_infer::eligible(&app, command, &payload) {
+        if super::warm_infer::try_spawn(
+            &app,
+            state.inner(),
+            task_id.clone(),
+            payload.clone(),
+            operation_id.clone(),
+            slot,
+        ) {
+            return Ok(());
+        }
+    }
+    // Commands that replace the runtime, the plugins or the model directory must see it idle, so
+    // the resident process is retired first. A request that is still running is left alone.
+    super::warm_infer::retire_idle(command);
     let mut application_access = Some(acquire_application_operation()?);
     let mut runtime_access = acquire_runtime_access(&RUNTIME_ACCESS, runtime_access_command(command, &payload))?;
     let mut registered_task_ids = vec![task_id.clone()];
@@ -1794,10 +1855,27 @@ fn spawn_worker_background_inner(
                 .map(PathBuf::from)
         })
         .flatten();
+    // Inference workers poll a request file between chunks; naming it up front lets a cancel
+    // reach the running process without killing GPU work that is still in flight.
+    let cancel_request = if cooperates_with_cancellation(command) {
+        let path = cancel_request_path(&app, &operation_id)?;
+        attach_cancel_request(&mut payload, &path)?;
+        if let Ok(mut requests) = state.cancel_requests.lock() {
+            for registered_task_id in &registered_task_ids {
+                requests.insert(registered_task_id.clone(), path.clone());
+            }
+        }
+        Some(path)
+    } else {
+        None
+    };
     let payload_file = make_payload_file(command, Some(&task_id), payload)?;
     let mut cmd = match build_worker_command(&app, command, Some(&payload_file), Some(&task_id), &operation_id) {
         Ok(command) => command,
         Err(error) => {
+            if let Some(path) = cancel_request.as_deref() {
+                release_cancel_request(&state, &registered_task_ids, path);
+            }
             let _ = std::fs::remove_file(&payload_file);
             return Err(error);
         }
@@ -1817,6 +1895,9 @@ fn spawn_worker_background_inner(
     let mut child: Child = match cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
         Ok(child) => child,
         Err(error) => {
+            if let Some(path) = cancel_request.as_deref() {
+                release_cancel_request(&state, &registered_task_ids, path);
+            }
             let _ = std::fs::remove_file(&payload_file);
             return Err(error.into());
         }
@@ -1826,6 +1907,9 @@ fn spawn_worker_background_inner(
             kill_process_tree(child.id());
             let _ = child.kill();
             let _ = child.wait();
+            if let Some(path) = cancel_request.as_deref() {
+                release_cancel_request(&state, &registered_task_ids, path);
+            }
             let _ = std::fs::remove_file(&payload_file);
             return Err(error.into());
         }
@@ -2053,6 +2137,9 @@ fn spawn_worker_background_inner(
         }
         let _ = std::fs::remove_file(payload_file);
         let cleanup_state = app.state::<AppState>();
+        if let Some(path) = cancel_request.as_deref() {
+            release_cancel_request(&cleanup_state, &registered_task_ids, path);
+        }
         if let Ok(mut tasks) = cleanup_state.tasks.lock() {
             for registered_task_id in &registered_task_ids {
                 if tasks

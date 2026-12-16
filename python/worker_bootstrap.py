@@ -1406,6 +1406,32 @@ def _overlay_requirements(
     return requirements
 
 
+def _update_requirement_specs(
+    manifest: dict[str, Any],
+    targets: dict[str, str],
+    installed_versions: dict[str, str | None],
+) -> tuple[str, str]:
+    """Build the resolve-time requirements for a core update.
+
+    Upstream pairs the two packages from the wrapper side: every ``pymss`` release
+    declares an exact ``pymss-core==X`` (see ``pymss/pyproject.toml``), and the two
+    wheels are published core-first with a gap in between.  Pinning the core to
+    "latest" here therefore produces an empty solution during that gap, so only the
+    wrapper is bounded and the resolver is left to follow the wrapper's own pin.
+    """
+    pymss = _runtime_requirement("pymss", manifest["common"]["pymss"])
+    pymss.specifier &= SpecifierSet(f"<={targets['pymss']}")
+    installed_pymss = installed_versions.get("pymss")
+    if installed_pymss and Version(str(targets["pymss"])) > Version(installed_pymss):
+        # 仅当目标版本确实比已装版本新时才排除已安装版本：pip 认为
+        # 0.1.14 已满足 >=0.1.14 时解析结果为空，更新检查必然报
+        # 「没有更新的内核」。但目标 == 已装（已是最新）时不能加 >，
+        # 否则与 <=target 组成空集（pymss 2.3.4 已是最新即踩坑）。
+        pymss.specifier &= SpecifierSet(f">{installed_pymss}")
+    core = _runtime_requirement("pymss-core", manifest["common"]["pymss-core"])
+    return str(pymss), str(core)
+
+
 def _is_base_accelerator_package(name: str) -> bool:
     name = canonicalize_name(name)
     return name in {"torch", "torchaudio", "torchvision", "triton", "mlx"} or name.startswith(("nvidia-", "rocm-", "mlx-"))
@@ -1834,13 +1860,47 @@ def cmd_runtime_info(payload: dict[str, Any], *, repair: bool = True) -> int:
     return 0
 
 
+def _pymss_core_pin(pymss_version: str) -> str | None:
+    """Return the ``pymss-core`` version that ``pymss_version`` declares.
+
+    Upstream keeps the pairing on the wrapper side (``pymss-core==X`` in
+    ``pymss/pyproject.toml``) and publishes the kernel first, with the accepting
+    wrapper minutes later.  Reading the pin keeps the reported core version and
+    the resolved pair consistent instead of surfacing an unpaired kernel.
+    """
+    url = f"https://pypi.org/pypi/pymss/{pymss_version}/json"
+    try:
+        with urllib.request.urlopen(url, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception:  # noqa: BLE001 - 离线/镜像环境下回退到原始最新版
+        return None
+    for value in payload.get("info", {}).get("requires_dist") or []:
+        try:
+            requirement = Requirement(str(value))
+        except Exception:  # noqa: BLE001 - 跳过无法解析的元数据行
+            continue
+        if canonicalize_name(requirement.name) != "pymss-core":
+            continue
+        for specifier in requirement.specifier:
+            if specifier.operator in {"==", "==="} and "*" not in specifier.version:
+                return specifier.version
+    return None
+
+
 def cmd_runtime_core_versions(payload: dict[str, Any]) -> int:
     channel = "prerelease" if payload.get("channel") == "prerelease" else "stable"
     current = payload.get("versions") or {}
     packages: dict[str, dict[str, Any]] = {}
+    paired_core: str | None = None
     for name in ("pymss", "pymss-core"):
         try:
             latest = _latest_pypi_version(name, channel)
+            if name == "pymss":
+                # 与上游保持一致：内核版本由 pymss 的 == pin 决定，避免在
+                # “core 已发布、配套 pymss 还没发”的窗口期误报内核可更新。
+                paired_core = _pymss_core_pin(latest) if latest else None
+            elif paired_core:
+                latest = paired_core
             installed = current.get(name)
             packages[name] = {
                 "latestVersion": latest, "currentVersion": installed,
@@ -2918,17 +2978,7 @@ def cmd_update_runtime_core(payload: dict[str, Any]) -> int:
             target_pymss_core_version,
         )
         if prepare_only and mode == "update":
-            for index, name in enumerate(("pymss", "pymss-core")):
-                requirement = _runtime_requirement(name, manifest["common"][name])
-                requirement.specifier &= SpecifierSet(f"<={targets[name]}")
-                installed = package_versions.get(name)
-                if installed and Version(str(targets[name])) > Version(installed):
-                    # 仅当目标版本确实比已装版本新时才排除已安装版本：pip 认为
-                    # 0.1.14 已满足 >=0.1.14 时解析结果为空，更新检查必然报
-                    # 「没有更新的内核」。但目标 == 已装（已是最新）时不能加 >，
-                    # 否则与 <=target 组成空集（pymss 2.3.4 已是最新即踩坑）。
-                    requirement.specifier &= SpecifierSet(f">{installed}")
-                requirements[index] = str(requirement)
+            requirements[0], requirements[1] = _update_requirement_specs(manifest, targets, package_versions)
         # Cancellation can terminate this bootstrap process before its finally block runs.
         # Runtime operations are serialized, so any staging directory left from an earlier
         # process is safe to reclaim before starting the next generation.
@@ -2992,12 +3042,14 @@ def cmd_update_runtime_core(payload: dict[str, Any]) -> int:
         )
         # Resolve against the immutable base, without --target (which ignores installed
         # packages). Install only the resulting delta into the new overlay afterwards.
+        # 这里**不能**加 --no-deps：解析必须看到传递依赖，否则
+        # _resolved_overlay_requirements 收不到依赖、加速器变更保护也不会触发。
         if prepare_only:
             constraints = staging_generation / "base-constraints.txt"
             constraints.write_text(f"torch=={torch_version}\n", encoding="utf-8")
             report_path = staging_generation / "resolve-report.json"
             run_pip([
-                *pip_command, "--dry-run", "--no-deps",
+                *pip_command, "--dry-run",
                 "--report", str(report_path),
                 "--constraint", str(constraints), *requirements,
             ], "resolve")
@@ -3015,7 +3067,11 @@ def cmd_update_runtime_core(payload: dict[str, Any]) -> int:
                 not package_versions.get(name) or Version(version) > Version(package_versions[name])
                 for name, version in targets.items()
             ):
-                raise RuntimeError("No newer core is compatible with the current runtime. Check the package mirror or upgrade Python/PyTorch before retrying.")
+                raise RuntimeError(
+                    "No newer core is compatible with the current runtime. Either it is already on the "
+                    "newest paired release, or upstream published the kernel before the pymss release that "
+                    "pins it; retry shortly, or check the package mirror if it persists."
+                )
             _save_core_update_plan({
                 "backend": backend, "pythonPath": str(python_path), "mode": mode,
                 "channel": channel, "mirror": mirror, "identity": identity,

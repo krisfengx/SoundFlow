@@ -27,7 +27,8 @@
     "debug": "诊断",
     "plugins": "插件",
     "lyrics": "歌词",
-    "lyricsApp": "歌词库"
+    "lyricsApp": "歌词库",
+    "karaoke": "工作台"
   },
   "lyrics": {
     "title": "歌词识别",
@@ -99,10 +100,12 @@
     },
     "searchOnline": "在线搜索歌词",
     "searchPlaceholder": "输入 歌名 歌手，如：爱在西元前 周杰伦",
+    "searchSources": "歌词来源",
+    "allSources": "全部来源",
     "searchBtn": "搜索",
     "noResults": "没有找到匹配的歌词",
     "useResult": "使用",
-    "lyricsFetched": "歌词已导入（来源：网易云）",
+    "lyricsFetched": "歌词已导入",
     "platformWordLevel": "已获取平台逐字歌词（人工校对时间轴，无需对齐，精度最高）",
     "resultsTitle": "处理结果",
     "clearResults": "清空结果",
@@ -175,7 +178,6 @@
     "ktvDuetVariantEvenLink": "均摊外链版 · 字级均摊时间轴，HTML 小巧，需与两轨音频同文件夹",
     "ktvDuetVariantsHint": "至少勾选一个版本；未勾选则无法开始处理。",
     "ktvDuetNeedVariants": "双轨 KTV 至少勾选一个播放器版本，请在 KTV 设置中选择。",
-    "ktvDuetEvenLocked": "已勾选 KTV 均摊内嵌版或外链版：均摊估计模式自动开启并锁定；取消这些版本勾选后可解锁。",
     "openTtml": "打开 TTML",
     "openFolder": "打开所在文件夹",
     "backendLog": "后端实时日志",
@@ -268,7 +270,18 @@
     "batchVocalsDirPlaceholder": "留空 = 各自产物文件夹 separated/；指定则按歌名匹配其中的人声文件",
     "existingVocals": "已有人声（可选，命中则跳过分离）",
     "outputDirPlaceholderDir": "输出目录（默认 = 音视频目录/<歌名>/，每首歌独立子文件夹）",
-    "vocalsStaleFallback": "已有人声路径未命中可用人声轨，将改走自动分离"
+    "vocalsStaleFallback": "已有人声路径未命中可用人声轨，将改走自动分离",
+    "waveform": {
+      "title": "波形时间轴",
+      "caption": "拖动歌词块或其两端调整时间；点击波形定位",
+      "waveformArea": "音频波形，点击定位",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "fit": "适应窗口",
+      "loading": "正在加载波形…",
+      "lineStart": "第 {id} 行起点",
+      "lineEnd": "第 {id} 行终点"
+    }
   },
   "common": {
     "cancel": "取消",
@@ -540,7 +553,13 @@
     "vrEnablePostProcess": "VR 后处理",
     "vrPostProcessThreshold": "VR 后处理阈值",
     "vrHighEndProcess": "VR 高频增强",
-    "invalidChunkSize": "分块大小不符合此模型的要求，请使用 {values} 个采样点。"
+    "invalidChunkSize": "分块大小不符合此模型的要求，请使用 {values} 个采样点。",
+    "presets": {
+      "speed": "快速",
+      "balanced": "均衡",
+      "quality": "高质量",
+      "label": "预设"
+    }
   },
   "tasks": {
     "logs": "日志",
@@ -1579,7 +1598,29 @@
     "updateRestartRequiredTitle": "需要退出应用",
     "updateRestartRequiredHint": "更新已准备就绪，应用未能自动退出。请退出并重新打开应用；若版本未变化，请重新检查更新。",
     "updateRetryExit": "重试退出",
-    "updateCloseApplication": "关闭应用"
+    "updateCloseApplication": "关闭应用",
+    "taskNotification": {
+      "separation": {
+        "completed": "分离完成",
+        "partialFailure": "分离完成，但有任务失败",
+        "failed": "分离失败",
+        "finished": "分离已停止"
+      },
+      "workflow": {
+        "completed": "工作流完成",
+        "partialFailure": "工作流完成，但有任务失败",
+        "failed": "工作流失败",
+        "finished": "工作流已停止"
+      },
+      "allCompleted": "已完成 {count} 个任务",
+      "allFailed": "{count} 个任务失败",
+      "completedCount": "完成 {count} 个",
+      "failedCount": "失败 {count} 个",
+      "cancelledCount": "取消 {count} 个",
+      "separator": "、"
+    },
+    "taskNotifications": "批量任务结束时通知",
+    "taskNotificationsHint": "分离或工作流结束后发送 Windows 通知；窗口最小化到托盘时尤其有用。"
   },
   "debug": {
     "title": "运行诊断",
@@ -2416,6 +2457,7 @@
     "legacyPluginsMoved": "以下插件仍是旧版（v1）格式，已移出加载目录：{names}。请在插件市场重新安装支持新格式的版本。",
     "notVerified": "未验证",
     "busyRetry": "插件管理正忙，请等待当前请求结束后重试。",
+    "audioTaskRunning": "还有音频任务正在占用运行环境，请先等待任务完成，或到对应页面停止任务后再更新插件。",
     "workspaceSubtitle": "{plugin} 插件页面",
     "workspaceMissing": "该插件页面不可用，插件可能已被停用或卸载。",
     "manuallyInstalled": "手动安装的 pymss 插件，请在市场外管理其文件及依赖。",
@@ -2851,5 +2893,13 @@
     "aboutCard": "关于",
     "aboutBody": "歌词库直接运行上游 163MusicLyrics（Apache-2.0）原版程序，因此所有功能与界面都与上游完全一致；上游更新后替换 vendor/163MusicLyrics 即可。",
     "openUpstream": "查看上游项目"
+  },
+  "taskRecovery": {
+    "action": {
+      "runtime": "修复运行环境",
+      "parameters": "调整参数",
+      "models": "获取模型",
+      "input": "重选输入"
+    }
   }
 }

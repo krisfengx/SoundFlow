@@ -12,7 +12,7 @@
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && vue-tsc --noEmit && vite build",
     "test": "node --test \"tests/**/*.test.*\"",
     "test:frontend": "pnpm test",
-    "test:python": "node scripts/dev-env.mjs python -- -m unittest discover -s tests/python -t tests -p \"test_*.py\"",
+    "test:python": "node scripts/dev-env.mjs test:python -- -m unittest discover -s tests/python -t tests -p \"test_*.py\"",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test:all": "node scripts/dev-env.mjs test:all",
     "preview": "vite preview",

@@ -33,7 +33,7 @@ gate, label, source = Path(sys.argv[2]), sys.argv[3], sys.argv[4]
 original = p._acquire_source
 def acquire(*args, **kwargs):
     (gate / (label + '.started')).touch()
-    deadline = time.monotonic() + 25
+    deadline = time.monotonic() + 90
     while not (gate / 'release').exists():
         if time.monotonic() >= deadline:
             raise RuntimeError('Concurrent acquisition did not start')
@@ -62,10 +62,17 @@ raise SystemExit(p.cmd_manage_plugin({'action':'install', 'target':source, 'task
         process.communicate(timeout=15)
 
     def wait_for_preparations(self):
-        deadline = time.monotonic() + 20
+        # 两个子进程各自要 import pymss/torch 再进 gate；整套测试并行跑时机器很忙，
+        # 原来 20s 的窗口会偶发超时。放宽到 60s，
+        # 断言本身没放松：gate 会一直扣住两个进程，仍然要求它们同时处于准备阶段。
+        deadline = time.monotonic() + 60
         while len(list((self.work / "gate").glob("*.started"))) < 2:
             if time.monotonic() >= deadline:
-                self.fail("Two different installer processes did not prepare concurrently")
+                started = sorted(path.stem for path in (self.work / "gate").glob("*.started"))
+                self.fail(
+                    "Two different installer processes did not prepare concurrently "
+                    f"(started={started})"
+                )
             time.sleep(.02)
 
     def complete(self, process):

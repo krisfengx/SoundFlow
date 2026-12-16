@@ -11,6 +11,8 @@ from pathlib import Path
 from unittest import mock
 
 import worker_bootstrap
+from packaging.requirements import Requirement
+from packaging.version import Version
 
 
 COMMON = {
@@ -85,10 +87,22 @@ class RuntimeCoreVersionTests(unittest.TestCase):
         pinned["common"].update({"pymss": "pymss[proxy]==2.1.4", "pymss-core": "pymss-core==0.1.6"})
         with mock.patch.object(worker_bootstrap, "_manifest", return_value=pinned), \
              mock.patch.object(worker_bootstrap, "_latest_pypi_version", side_effect=["2.2.0", "0.2.0"]) as latest, \
+             mock.patch.object(worker_bootstrap, "_pymss_core_pin", return_value=None), \
              mock.patch.object(worker_bootstrap, "_emit") as emit:
             self.assertEqual(worker_bootstrap.cmd_runtime_core_versions({}), 0)
         self.assertEqual(latest.call_args_list, [mock.call("pymss", "stable"), mock.call("pymss-core", "stable")])
         self.assertEqual(emit.call_args.args[1]["packages"]["pymss"]["latestVersion"], "2.2.0")
+
+    def test_reported_core_version_follows_the_latest_pymss_pin(self):
+        # 窗口期内 pymss-core 0.1.19 已发布，但最新 pymss 2.5.0 仍 pin 0.1.18：
+        # 此时不能报告 0.1.19 可更新，否则用户点更新只会得到「没有更新的内核」。
+        with mock.patch.object(worker_bootstrap, "_latest_pypi_version", side_effect=lambda name, channel="stable": {"pymss": "2.5.0", "pymss-core": "0.1.19"}[name]), \
+             mock.patch.object(worker_bootstrap, "_pymss_core_pin", return_value="0.1.18"), \
+             mock.patch.object(worker_bootstrap, "_emit") as emit:
+            worker_bootstrap.cmd_runtime_core_versions({"versions": {"pymss": "2.5.0", "pymss-core": "0.1.18"}})
+        packages = emit.call_args.args[1]["packages"]
+        self.assertEqual(packages["pymss-core"]["latestVersion"], "0.1.18")
+        self.assertFalse(packages["pymss-core"]["updateAvailable"])
 
     def test_unavailable_index_is_not_reported_as_the_bundled_latest(self):
         with mock.patch.object(worker_bootstrap, "_latest_pypi_version", side_effect=OSError("unavailable")), \
@@ -118,6 +132,25 @@ class RuntimeCoreVersionTests(unittest.TestCase):
                 worker_bootstrap._resolved_overlay_requirements(requirements, {"version": "1", "install": [{"metadata": {"name": name, "version": "9.0"}}]})
         with self.assertRaisesRegex(RuntimeError, "unsupported installation report"):
             worker_bootstrap._resolved_overlay_requirements(requirements, {"version": "2", "install": []})
+
+    def test_update_requirements_let_the_pymss_pin_choose_the_core(self):
+        # 上游按 core → pymss 的顺序分两次发布（实测 pymss-core 0.1.19 先发，
+        # 约 10 分钟后 pymss 2.5.1 才带上 pymss-core==0.1.19）。窗口期内最新 core
+        # 还没有配套 pymss，若把 core 也钉在最新版，解析必然空解（ResolutionImpossible）。
+        pymss_spec, core_spec = worker_bootstrap._update_requirement_specs(
+            current_core_manifest(),
+            {"pymss": "2.5.0", "pymss-core": "0.1.19"},
+            {"pymss": "2.5.0", "pymss-core": "0.1.18"},
+        )
+        pymss = Requirement(pymss_spec)
+        self.assertIn(Version("2.5.0"), pymss.specifier)
+        core = Requirement(core_spec)
+        # 不能再排除已装的 0.1.18：它与 pymss 2.5.0 的 pin 才是成对的那一组
+        self.assertIn(Version("0.1.18"), core.specifier)
+        self.assertIn(Version("0.1.19"), core.specifier)
+        # core 不设上限，实际版本由 pymss 的 == pin 决定
+        self.assertEqual([str(spec) for spec in core.specifier if spec.operator in {"<", "<="}], [])
+        self.assertEqual(core.name, "pymss-core")
 
 
 class RuntimeOverlayUpdateTests(unittest.TestCase):

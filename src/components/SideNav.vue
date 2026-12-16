@@ -14,6 +14,7 @@ import {
   TerminalOutline,
   DocumentTextOutline,
   AlbumsOutline,
+  VideocamOutline,
 } from '@vicons/ionicons5'
 
 const route = useRoute()
@@ -27,6 +28,7 @@ const mainItems = computed(() => [
   { name: 'tools', path: '/tools', icon: ConstructOutline, label: t('nav.tools') },
   { name: 'lyrics', path: '/lyrics', icon: DocumentTextOutline, label: t('nav.lyrics') },
   { name: 'lyrics-app', path: '/lyrics-app', icon: AlbumsOutline, label: t('nav.lyricsApp') },
+  { name: 'karaoke', path: '/karaoke', icon: VideocamOutline, label: t('nav.karaoke') },
   { name: 'plugins', path: '/plugins', icon: ExtensionPuzzleOutline, label: t('nav.plugins') },
 ])
 const bottomItems = computed(() => [

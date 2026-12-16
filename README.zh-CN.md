@@ -45,7 +45,7 @@
 
 ## 项目介绍
 
-SoundFlow 是在 [上游桌面项目](https://github.com/pymss-project/pymss-studio) 基础上构建的独立桌面项目，核心新增是一条**端到端的歌词时间轴制作链路**。上游桌面应用（Tauri + Vue + Python Worker，围绕 [pymss](https://github.com/pymss-project/pymss) 分离引擎）完整保留：模型库、分离任务、工作流、音轨编辑器、音频工具与插件市场。新增的**歌词**页面把音频与 LRC / 纯文本 / ASR 听写结果送入强制对齐，支持逐字编辑，并导出 LRC、TTML、SRT、KRC、ASS、JSON 与独立 HTML 播放器。
+SoundFlow 是在 [上游桌面项目](https://github.com/pymss-project/pymss-studio) 基础上构建的独立桌面项目，核心新增是一条**端到端的歌词时间轴制作链路**。上游桌面应用（Tauri + Vue + Python Worker，围绕 [pymss](https://github.com/pymss-project/pymss) 分离引擎）完整保留：模型库、分离任务、工作流、音轨编辑器、音频工具与插件市场。新增的**歌词**页面把音频与 LRC / 纯文本 / ASR 听写结果送入强制对齐，支持逐字编辑，并导出 LRC、TTML、SRT、ASS、JSON 与独立 HTML 播放器。
 
 分离与对齐均在本机进行。首次准备运行环境、模型或可选组件时需要联网；准备完成后可使用已下载的模型处理本地音频。
 
@@ -124,7 +124,7 @@ corepack pnpm test:frontend && corepack pnpm build  # 前端测试 + 构建
 
 | 模块 | 功能 |
 | --- | --- |
-| 歌词时间轴（新增） | 导入 LRC / 纯文本或音频听写，选用 Qwen3-FA / WhisperX+DP / Paraformer / MMS / TIFA 对齐，逐字编辑后导出 LRC、TTML、SRT、KRC、ASS、JSON 与独立 HTML 播放器，并支持可切换原唱 / 伴唱的双轨 KTV 播放器。 |
+| 歌词时间轴（新增） | 导入 LRC / 纯文本或音频听写，选用 Qwen3-FA / WhisperX+DP / Paraformer / MMS / TIFA 对齐，逐字编辑后导出 LRC、TTML、SRT、ASS、JSON 与独立 HTML 播放器，并支持可切换原唱 / 伴唱的双轨 KTV 播放器。 |
 | 歌词模型管理（新增） | 15 个模型按 `asr` / `alignment` / `diarization` / `separation` 分类，支持下载源切换（ModelScope / HF 镜像 / HTTP）、校验、清理与卡片 / 列表视图。 |
 | 音频分离 | 导入音频、视频或文件夹，批量选择输入；按模型选择输出音轨，配置运行设备、输出格式、保存方式和命名规则。 |
 | 多模型融合 | 选择多个模型及对应音轨，配置融合算法和权重，并统一输出结果。 |
@@ -174,9 +174,9 @@ corepack pnpm test:frontend && corepack pnpm build  # 前端测试 + 构建
 | `<stem>.ass`、`<stem>.lyric.ass` | 逐字 KTV ASS 与逐行 ASS。 |
 | `<stem>.lrc` / `<stem>.enhanced.lrc` | 标准 / 增强 LRC。 |
 | `<stem>.ttml`、`<stem>.furigana.ttml` | Apple Music / AMLL 风格 TTML 及注音版本。 |
-| `<stem>.srt`、`<stem>.krc` | SRT 字幕与酷狗 KRC 歌词。 |
+| `<stem>.srt` | SRT 行级字幕。SRT 规范本身不支持逐字时间，逐字请用 `.ass` / `.enhanced.lrc` / `.ttml`。 |
 | `<stem>.player.html`、`<stem>.lyric.player.html`、`<stem>.source.player.html` | 独立播放器：逐字、逐行、源 LRC 原始时间轴。 |
-| `<stem>.even.lyrics.json`、`.even.ass`、`.even.player.html` | 均摊估计对照版（开启开关后才有）。 |
+| `<stem>.even.lyrics.json`、`.even.ass`、`.even.player.html`、`.even.lyric.ass`、`.even.lyric.player.html` | 均摊估计对照版，逐字与逐行各一套（开启开关后才有）。 |
 | `<stem>.ktv.player.html`、`<stem>.ktv.link.player.html`、`<stem>.ktv.even.player.html`、`<stem>.ktv.even.link.player.html` | 双轨 KTV 播放器，按勾选的版本各生成一个；音频轨复制到同一目录。未指定专用目录时位于 `<产物目录>/ktv-player/`。 |
 | `<stem>.source.lrc` / `.source.txt` | 输入歌词归档。 |
 
@@ -479,7 +479,7 @@ pnpm worker -- list_models --payload '{}'
 | 前端 | Vue 3、TypeScript、Vite、Pinia、Vue Router、Vue I18n、Naive UI；工作流节点编辑使用 LiteGraph。 |
 | 桌面后端 | Tauri v2 与 Rust，负责文件对话框、进程调度、持久化、更新和桌面窗口。 |
 | Worker | Python JSON 协议，提供模型、推理、工作流及音频处理操作。 |
-| 歌词链路（SoundFlow 新增） | `python/worker_lyrics.py`、`python/worker_lyrics_models.py` 与 `python/lyrics/*`：ASR、强制对齐、DP 匹配、ASS/TTML/LRC/SRT/KRC/播放器导出与模型仓库。 |
+| 歌词链路（SoundFlow 新增） | `python/worker_lyrics.py`、`python/worker_lyrics_models.py` 与 `python/lyrics/*`：ASR、强制对齐、DP 匹配、ASS/TTML/LRC/SRT/播放器导出与模型仓库。 |
 | 分离引擎 | 外部 `pymss` / `pymss-core` 包；本仓库负责桌面集成，不实现核心分离算法。 |
 
 ```mermaid
@@ -492,7 +492,7 @@ flowchart LR
   UI --> Editor[音轨编辑与混音导出]
   UI --> Lyrics[歌词工作台]
   Lyrics --> LyWorker[worker_lyrics + python/lyrics]
-  LyWorker --> Files[LRC / TTML / ASS / SRT / KRC / player.html]
+  LyWorker --> Files[LRC / TTML / ASS / SRT / player.html]
 ```
 
 ```text

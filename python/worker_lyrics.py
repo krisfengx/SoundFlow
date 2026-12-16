@@ -36,14 +36,17 @@ import traceback
 from pathlib import Path
 from typing import Any
 
+from worker_cancel import raise_if_cancelled
 from worker_protocol import emit, emit_error
 
 
 def _stage(task_id: str, stage: str, message: str) -> None:
+    raise_if_cancelled()
     emit("task_stage", {"stage": stage, "message": message}, task_id=task_id)
 
 
 def _progress(task_id: str, stage: str, percent: float, message: str) -> None:
+    raise_if_cancelled()
     emit("task_progress", {"stage": stage, "percent": round(percent, 1),
                            "message": message}, task_id=task_id)
 
@@ -54,10 +57,22 @@ def _progress(task_id: str, stage: str, percent: float, message: str) -> None:
 
 def _aux_search_lyrics(payload: dict[str, Any], task_id: str) -> int:
     try:
-        from lyrics.lyrics_search import SearchError, search
+        from lyrics.lyrics_search import SearchError, search_batch
         query = str(payload.get("query") or "")
-        results = search(query, limit=int(payload.get("limit", 10)))
-        emit("task_done", {"results": results, "query": query}, task_id=task_id)
+        # 与参考项目一致：每个来源独立页码，首屏只回 25 条，其余进 pending。
+        batch = search_batch(
+            query,
+            limit=int(payload.get("limit", 10)),
+            sources=payload.get("sources"),
+            provider_pages=payload.get("providerPages"),
+        )
+        emit("task_done", {
+            "results": batch["results"],
+            "overflowResults": batch["overflow_results"],
+            "nextProviderPages": batch["next_provider_pages"],
+            "hasMore": batch["has_more"],
+            "query": query,
+        }, task_id=task_id)
         return 0
     except SearchError as exc:
         return emit_error("LYRICS_SEARCH_FAILED", str(exc), task_id=task_id)
@@ -72,8 +87,11 @@ def _aux_fetch_lyrics(payload: dict[str, Any], task_id: str) -> int:
         from pathlib import Path
 
         from lyrics.lyrics_search import SearchError, fetch_lrc
-        info = fetch_lrc(int(payload.get("songId") or 0))
+        # 新调用方传搜索结果里的 opaque id；旧调用方（含网易云链接粘贴）
+        # 仍传数字 songId，fetch_lrc 内部按网易云处理。
+        token = str(payload.get("id") or payload.get("songId") or "").strip()
         song_name = str(payload.get("songName") or "")
+        info = fetch_lrc(token, song_name=song_name)
         info.update({"songName": song_name})
         # 立即落盘：优先保存到歌曲所在目录（saveDir 由前端传音频目录），
         # 文件名 = <歌名 - 歌手>.lrc（清洗非法字符），让"下载的歌词"有据可查。
@@ -569,15 +587,17 @@ def _export_side_files(ly, out_dir: Path, stem: str,
     """按开关导出 LRC / 增强逐字 LRC / TTML（失败不阻断主流程）。"""
     out: dict[str, str] = {}
     if payload.get("exportLyrics", True):
+        # 标准 LRC（行级）与增强 LRC（每字带 <mm:ss.xx>）一起产出：前者给普通播放器，
+        # 后者给 Lyricify / 歌词滚动姬这类逐字渲染器。两者都从同一份字级时间轴渲染。
         try:
             from lyrics.exporters import to_lrc
-            enhanced = bool(payload.get("enhancedLrc", False))
-            suffix = ".enhanced.lrc" if enhanced else ".lrc"
-            lrc_path = out_dir / f"{stem}{suffix}"
-            lrc_path.write_text(to_lrc(ly, enhanced=enhanced), encoding="utf-8")
-            out["lrc" if not enhanced else "enhancedLrc"] = str(lrc_path)
-            _stage(task_id, "export",
-                   f"已导出 {'增强逐字 LRC' if enhanced else 'LRC'}")
+            lrc_path = out_dir / f"{stem}.lrc"
+            lrc_path.write_text(to_lrc(ly), encoding="utf-8")
+            out["lrc"] = str(lrc_path)
+            enhanced_path = out_dir / f"{stem}.enhanced.lrc"
+            enhanced_path.write_text(to_lrc(ly, enhanced=True), encoding="utf-8")
+            out["enhancedLrc"] = str(enhanced_path)
+            _stage(task_id, "export", "已导出 LRC 与增强逐字 LRC")
         except Exception as exc:  # noqa: BLE001
             _stage(task_id, "export", f"LRC 导出跳过: {exc}")
     if payload.get("exportTtml", True):
@@ -603,15 +623,6 @@ def _export_side_files(ly, out_dir: Path, stem: str,
             _stage(task_id, "export", "已导出 SRT")
         except Exception as exc:  # noqa: BLE001
             _stage(task_id, "export", f"SRT 导出跳过: {exc}")
-    if payload.get("exportKrc", True):
-        try:
-            from lyrics.exporters import to_krc
-            krc_path = out_dir / f"{stem}.krc"
-            krc_path.write_bytes(to_krc(ly))
-            out["krc"] = str(krc_path)
-            _stage(task_id, "export", "已导出 KRC")
-        except Exception as exc:  # noqa: BLE001
-            _stage(task_id, "export", f"KRC 导出跳过: {exc}")
     if payload.get("exportFurigana", False):
         try:
             from lyrics.ttml import build_ttml_furigana
@@ -656,14 +667,16 @@ def _export_side_files(ly, out_dir: Path, stem: str,
         except Exception as exc:  # noqa: BLE001
             _stage(task_id, "export", f"播放器生成跳过: {exc}")
 
-        # 均摊估计模式（evenSpread 开关，三模式通用）：额外产出一份每行字级
-        # 均摊时间轴的 player / ASS / JSON（文件名含 .even.），用于对比模型
+        # 均摊估计模式（evenSpread 开关，三模式通用）：额外产出字级均摊时间轴的
+        # player / ASS / JSON 与对应的逐行版（文件名含 .even.），用于对比模型
         # 对齐精度——行内每个字均分 [行起点, 行终点] 的时间窗
         if payload.get("evenSpread"):
             try:
                 from lyrics.schema import Lyrics, Line, save_lyrics
                 from lyrics.ass_gen import build_ass, save_ass
-                from lyrics.player import save_player
+                from lyrics.exporters import to_lrc
+                from lyrics.lrc import parse_lrc
+                from lyrics.player import save_player, save_lines_player
                 audio_src = payload.get("audioFile") or payload.get("input")
                 even_template = payload.get("template") or "classic_ktv"
                 lines = []
@@ -700,10 +713,20 @@ def _export_side_files(ly, out_dir: Path, stem: str,
                 ep = out_dir / f"{stem}.even.player.html"
                 save_player(even, audio_src, ep,
                             title=stem, artist=str(payload.get("artist") or ""))
+                # 均摊时间轴的逐行版：与逐字版并列的 ASS 与播放器，便于只看行级节奏。
+                even_rows = parse_lrc(to_lrc(even))
+                elp = out_dir / f"{stem}.even.lyric.player.html"
+                save_lines_player(even_rows, audio_src, elp,
+                                  title=stem, artist=str(payload.get("artist") or ""))
+                ela = out_dir / f"{stem}.even.lyric.ass"
+                save_ass(build_ass(even, template="lyric_line",
+                                   next_preview=payload.get("nextPreview", True)), ela)
                 out["evenJson"] = str(ej)
                 out["evenAss"] = str(ea)
                 out["evenPlayer"] = str(ep)
-                _stage(task_id, "export", "已导出均摊版 player / ASS / JSON（.even.）")
+                out["evenLyricPlayer"] = str(elp)
+                out["evenLyricAss"] = str(ela)
+                _stage(task_id, "export", "已导出均摊版 player / ASS / JSON 与逐行版（.even.）")
             except Exception as exc:  # noqa: BLE001 — 均摊版失败不阻断主流程
                 _stage(task_id, "export", f"均摊版导出跳过: {exc}")
     return out
@@ -894,6 +917,13 @@ def cmd_lyrics(payload: dict[str, Any]) -> int:
     # 辅助动作：不需要媒体输入，先于输入校验分发
     if action == "search_lyrics":
         return _aux_search_lyrics(payload, task_id)
+    if action == "list_lyrics_sources":
+        try:
+            from lyrics.lyrics_search import list_sources
+            emit("task_done", {"sources": list_sources()}, task_id=task_id)
+            return 0
+        except Exception as exc:  # noqa: BLE001
+            return emit_error("LYRICS_SEARCH_FAILED", str(exc), task_id=task_id)
     if action == "fetch_lyrics":
         return _aux_fetch_lyrics(payload, task_id)
     if action == "edit_apply":

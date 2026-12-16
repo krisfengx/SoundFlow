@@ -28,6 +28,10 @@ const DYNAMIC_KEY_PREFIXES = [
   'plugins.actions.',
   'plugins.phases.',
   'plugins.taskStates.',
+  // TaskRecoveryActions resolves one label per recovery action id.
+  'taskRecovery.action.',
+  // features/tasks/reminders.ts picks the copy by task kind and batch outcome.
+  'settings.taskNotification.',
 ]
 
 /**

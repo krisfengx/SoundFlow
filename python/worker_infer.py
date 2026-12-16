@@ -14,6 +14,7 @@ from typing import Any, Iterator
 from uuid import uuid4
 
 from worker_audio import _apply_stereo_pan, _equal_power_fade, _read_audio, _resample_audio
+from worker_cancel import raise_if_cancelled
 from worker_models import (
     _derive_overlap_size_from_num_overlap,
     auxiliary_paths_for,
@@ -918,6 +919,7 @@ def cmd_infer_batch(payload: dict[str, Any]) -> int:
 
     def emit_batch_progress(done: Any, total: Any, message: str | None = None) -> None:
         nonlocal last_progress, last_progress_task_id
+        raise_if_cancelled()
         progress = _separation_progress_payload(separator, done, total, message)
         if progress is None or (progress == last_progress and active_task_id == last_progress_task_id):
             return
@@ -1009,6 +1011,7 @@ def cmd_infer(payload: dict[str, Any]) -> int:
 
     def emit_separation_progress(done: Any, total: Any, message: str | None = None) -> None:
         nonlocal last_progress
+        raise_if_cancelled()
         progress = _separation_progress_payload(separator, done, total, message)
         if progress is None or progress == last_progress:
             return

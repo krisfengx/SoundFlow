@@ -568,6 +568,7 @@ defineExpose({
                   :height="trackWaveHeight(track)"
                   :fade-in="clip.fadeIn"
                   :fade-out="clip.fadeOut"
+                  :source-path="sourceForClip(clip)?.path"
                   :color="track.color || '#7aa2ff'"
                 />
                 <div v-else-if="sourceForClip(clip)?.missing" class="track-wave__offline">
