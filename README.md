@@ -37,6 +37,7 @@
   <img alt="Vue 3" src="https://img.shields.io/badge/Vue-3-42B883?style=for-the-badge&logo=vuedotjs&logoColor=white" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
   <img alt="License: AGPL-3.0" src="https://img.shields.io/badge/License-AGPL--3.0-111827?style=for-the-badge" />
+  <img alt="License: MITNC-1.0" src="https://img.shields.io/badge/License-MITNC--1.0-red?style=for-the-badge" />
 </p>
 
 <p align="center">
@@ -537,4 +538,8 @@ SoundFlow currently focuses on issues, reproduction reports and documentation fi
 
 ## License
 
-SoundFlow is derived from the upstream desktop project and keeps the GNU Affero General Public License v3.0. See [LICENSE](./LICENSE). The lyrics pipeline documents mappings derived from [6hdj/lrc-ttml](https://github.com/6hdj/lrc-ttml) (MIT); dependencies, model weights and third-party tools retain their own licenses and usage terms (TIFA's model is CC BY-NC-SA and Meta's MMS-FA weights are CC BY-NC 4.0, both non-commercial).
+SoundFlow is derived from the upstream desktop project, and the parts inherited from upstream keep the GNU Affero General Public License v3.0. See [LICENSE](./LICENSE).
+
+On top of that, original work authored by SoundFlow carries an additional layer: the [MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE-MITNC). Except for the Excluded Parties defined there (Anthropic, PBC, its affiliates, personnel acting on its behalf, and Claude models / crawlers / training and evaluation pipelines), anyone may use, modify, distribute and commercialize that work under MIT-style terms; Excluded Parties receive no grant of any kind. MITNC-1.0 is a source-available license rather than an OSI open-source license, and it does not change the AGPL-3.0 terms of upstream-derived code.
+
+The lyrics pipeline documents mappings derived from [6hdj/lrc-ttml](https://github.com/6hdj/lrc-ttml) (MIT); dependencies, model weights and third-party tools retain their own licenses and usage terms (TIFA's model is CC BY-NC-SA and Meta's MMS-FA weights are CC BY-NC 4.0, both non-commercial).

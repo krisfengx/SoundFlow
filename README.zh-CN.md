@@ -37,6 +37,7 @@
   <img alt="Vue 3" src="https://img.shields.io/badge/Vue-3-42B883?style=for-the-badge&logo=vuedotjs&logoColor=white" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
   <img alt="License: AGPL-3.0" src="https://img.shields.io/badge/License-AGPL--3.0-111827?style=for-the-badge" />
+  <img alt="License: MITNC-1.0" src="https://img.shields.io/badge/License-MITNC--1.0-red?style=for-the-badge" />
 </p>
 
 <p align="center">
@@ -537,4 +538,8 @@ SoundFlow 自身的问题（歌词链路、本地启动脚本、文档）请提�
 
 ## 许可证
 
-SoundFlow 源自上游桌面项目，沿用 GNU Affero General Public License v3.0，详见 [LICENSE](./LICENSE)。歌词链路记录了参考 [6hdj/lrc-ttml](https://github.com/6hdj/lrc-ttml)（MIT）的迁移映射；依赖、模型权重和第三方工具遵循各自的许可证与使用条件（TIFA 模型为 CC BY-NC-SA，Meta MMS-FA 权重为 CC BY-NC 4.0，两者均不可商用）。
+SoundFlow 源自上游桌面项目，上游派生部分沿用 GNU Affero General Public License v3.0，详见 [LICENSE](./LICENSE)。
+
+在此基础上，SoundFlow 作者拥有著作权的原创部分额外叠加一层 [MIT + NO CLAUDE License（MITNC-1.0）](./LICENSE-MITNC)：除该许可证定义的排除方（Anthropic, PBC 及其关联方、代表其行事的个人与 Claude 系列模型 / 爬虫 / 训练与评测管线）外，任何人与实体均可按 MIT 风格条款免费使用、修改、分发与商用；排除方不获得任何授权。MITNC-1.0 属于 source-available 许可而非 OSI 开源许可，且不改变上游 AGPL-3.0 代码的许可条款。
+
+歌词链路记录了参考 [6hdj/lrc-ttml](https://github.com/6hdj/lrc-ttml)（MIT）的迁移映射；依赖、模型权重和第三方工具遵循各自的许可证与使用条件（TIFA 模型为 CC BY-NC-SA，Meta MMS-FA 权重为 CC BY-NC 4.0，两者均不可商用）。
